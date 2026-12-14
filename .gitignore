@@ -17,3 +17,13 @@ data/downloads/
 *.faiss
 *.pkl
 # keep curated small artefacts under experiments/results and data/manifests
+.env.*
+!.env.example
+*.pem
+*.key
+*.safetensors
+*.pt
+*.parquet
+*.zip
+uploads/
+.ruff_cache/
