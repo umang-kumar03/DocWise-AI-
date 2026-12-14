@@ -50,6 +50,8 @@ if "session_id" not in ss:
 if "client" not in ss:
     ss.client = make_client(ss.session_id)
 client = ss.client
+if os.getenv("DOCWISE_RETRIEVAL_MODE") == "bm25":
+    st.caption("Keyword retrieval (BM25) · Semantic search disabled")
 
 ACTIONS = {
     "Ask PDF": None,
@@ -79,8 +81,8 @@ with st.sidebar:
                 status.update(label=f"{up.name}: {msg}", state="complete")
             except PDFValidationError as e:
                 status.update(label=f"{up.name}: {e}", state="error")
-            except Exception as e:  # noqa: BLE001
-                status.update(label=f"{up.name}: failed ({e})", state="error")
+            except Exception:  # noqa: BLE001
+                status.update(label=f"{up.name}: processing failed. Check the PDF and model availability.", state="error")
 
     docs = client.documents()
     st.markdown("<div style='font-size:.7rem;color:#8592a6;text-transform:uppercase;margin-top:.6rem'>Documents</div>",
@@ -100,13 +102,15 @@ with st.sidebar:
         with c2:
             if st.button("✕", key=f"rm_{d['doc_id']}", help="Remove document"):
                 client.remove(d["doc_id"])
+                ss.messages = []
+                ss.conv_id = uuid.uuid4().hex[:12]
                 ss.selected.pop(d["doc_id"], None)
                 st.rerun()
     if docs:
         s = client.stats()
         st.markdown(f"<div class='dw-stats'>{s['documents']} docs · {s['pages']} pages · {s['chunks']} chunks · "
                     f"{s['tables']} tables · {s['visual_pages']} visual pages</div>", unsafe_allow_html=True)
-    if st.button("⟲  New conversation", use_container_width=True):
+    if st.button("⟲  New conversation", width="stretch"):
         client.reset_conversation(ss.conv_id)
         ss.conv_id = uuid.uuid4().hex[:12]
         ss.messages = []
@@ -148,7 +152,7 @@ elif not ss.messages:
     st.caption("Ask a question, or use a quick action below. Everything happens in this conversation.")
 
 if not info["live"] and docs:
-    st.info("No Gemini API key configured – answers use an offline extractive fallback (quotes the best evidence). "
+    st.info("Limited demo · Gemini is offline. Answers use an offline extractive fallback (quotes the best evidence). "
             "Add GEMINI_API_KEY for generated answers, chart reading and summaries.", icon="ℹ️")
 
 for i, m in enumerate(ss.messages):
@@ -162,7 +166,7 @@ for i, m in enumerate(ss.messages):
 if docs:
     cols = st.columns(len(ACTIONS))
     for (label, spec), col in zip(ACTIONS.items(), cols):
-        if col.button(label, key=f"act_{label}", use_container_width=True):
+        if col.button(label, key=f"act_{label}", width="stretch"):
             if spec is None:
                 st.toast("Type your question in the box below.")
             else:
@@ -185,7 +189,7 @@ if prompt:
             with st.spinner("Retrieving evidence and composing the answer…"):
                 try:
                     data = client.chat(prompt, selected_ids, ss.conv_id, action)
-                except Exception as e:  # noqa: BLE001
-                    data = {"answer": f"Something went wrong: {e}", "status": "error", "citations": [], "warnings": []}
+                except Exception:  # noqa: BLE001
+                    data = {"answer": "Request failed. Please check your document selection and try again.", "status": "error", "citations": [], "warnings": []}
             render_answer(data, client, len(ss.messages), show_tech=ss.get("show_tech", False))
         ss.messages.append({"role": "assistant", "data": data})

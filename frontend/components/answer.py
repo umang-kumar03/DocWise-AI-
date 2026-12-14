@@ -17,7 +17,7 @@ def _calc_box(calc: dict) -> None:
                     f"in the evidence.</div>", unsafe_allow_html=True)
         return
     ops = " · ".join(f"{html.escape(str(o['label']))} = {o['value']} {html.escape(str(o.get('unit') or ''))} "
-                     f"({o.get('source_id', '')}{' ✓' if o.get('verified') else ''})" for o in calc.get("operands", []))
+                     f"({html.escape(str(o.get('source_id', '')))}{' ✓' if o.get('verified') else ''})" for o in calc.get("operands", []))
     st.markdown(f"<div class='dw-calc'><div class='h'>Calculation (Python, validated)</div>"
                 f"{html.escape(calc['formula'])}<br><b>{html.escape(calc['calculation'])}</b>"
                 f"<div class='dw-sub'>{ops}</div></div>", unsafe_allow_html=True)
@@ -25,7 +25,7 @@ def _calc_box(calc: dict) -> None:
 
 def _table_with_chart(md_rows: list, header: list, key: str) -> None:
     df = pd.DataFrame(md_rows, columns=[h or f"col{i}" for i, h in enumerate(header)][: len(md_rows[0])] if md_rows else header)
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
     # optional quick chart for numeric tables (values are the extracted cell values, not estimates)
     if len(df.columns) >= 2 and len(df) >= 2:
         num = df.iloc[:, 1:].map(lambda c: parse_number(str(c)))
@@ -78,7 +78,7 @@ def render_answer(msg: dict, client, idx: int, show_tech: bool = False) -> None:
                 st.caption(f"follow-up rewritten as: {rd['rewritten_query']}")
             st.dataframe(pd.DataFrame([{k: e.get(k) for k in ("rank", "doc", "page", "type", "dense_rank", "bm25_rank",
                                                                 "rrf_score", "rerank_score")} for e in msg["evidence"]]),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
             cc = rd.get("citation_check")
             if cc:
                 st.caption(f"citation check: valid={cc['valid_ids']} invalid={cc['invalid_ids']} "

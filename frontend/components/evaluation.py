@@ -26,7 +26,7 @@ def compact(results: dict) -> None:
     df = pd.DataFrame(data)
     st.caption("Held-out QASPER test · retrieval" + (f" · n={int(df.n_queries.iloc[0])}" if "n_queries" in df else ""))
     st.dataframe(df[[c for c in ("method", "r@5", "mrr", "retrieval_ms", "rerank_ms") if c in df]].round(3),
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")
     final = results.get("final_configuration")
     if final:
         st.caption(f"Selected: {final.get('summary', '')}")
@@ -36,24 +36,34 @@ def compact(results: dict) -> None:
 def full(results: dict) -> None:
     st.subheader("Model Performance & Evaluation")
     st.caption("Every number below is read from experiments/results/*.csv|json produced by scripts/run_benchmarks.py.")
+    replay = results.get("gate_replay", {}).get("test")
+    if replay:
+        st.markdown("**QASPER refusal trade-off**")
+        st.caption("Archived test scores. The stricter threshold was selected on development data. The first row remains the default.")
+        st.dataframe(pd.DataFrame(replay), hide_index=True, width="stretch")
+    extra = results.get("extra_bm25")
+    if extra:
+        st.caption(f"Additional BM25 extractive check · {len(extra)} questions · "
+                   f"{sum(r['page_hit'] for r in extra)} page-range hits · "
+                   f"{sum(r['status'] == 'insufficient_evidence' for r in extra)} refusals. No Gemini calls.")
     final = results.get("final_configuration")
     if final:
         st.markdown(f"**Selected configuration:** {final.get('summary')}  \n{final.get('reason', '')}")
     status = results.get("experiment_status", {})
     if status:
         st.markdown("**Experiment status**")
-        st.dataframe(pd.DataFrame(status.get("experiments", [])), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(status.get("experiments", [])), hide_index=True, width="stretch")
     summ = results.get("summaries", {})
     for key, title in KEY_TABLES:
         if key in summ:
             rows = summ[key]
             n = rows[0].get("n_queries") if rows else None
             st.markdown(f"**{title}**  ·  n = {n} questions per method")
-            st.dataframe(pd.DataFrame(summ[key]).round(3), hide_index=True, use_container_width=True)
+            st.dataframe(pd.DataFrame(summ[key]).round(3), hide_index=True, width="stretch")
     ch = [k for k in summ if k.startswith("qasper_chunking")]
     for k in ch:
         st.markdown("**Chunking comparison (QASPER dev)**")
-        st.dataframe(pd.DataFrame(summ[k]).round(3), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(summ[k]).round(3), hide_index=True, width="stretch")
     if "calculator_validation" in summ:
         st.markdown("**Safe calculator validation (gold programs / derivations)**")
         st.dataframe(pd.DataFrame(summ["calculator_validation"]).round(3), hide_index=True)
