@@ -1,0 +1,18 @@
+{
+  "split": "test",
+  "n": 27,
+  "n_unanswerable": 4,
+  "auc": 1.0,
+  "threshold_from_qasper_dev": -5.43,
+  "at_qasper_threshold": {
+    "tp": 23,
+    "tn": 2,
+    "fp": 2,
+    "fn": 0,
+    "precision": 0.92,
+    "recall": 1.0,
+    "f1": 0.9583333333333334,
+    "accuracy": 0.9259259259259259,
+    "balanced_accuracy": 0.75
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "experiment": "chunking",
+  "dataset": "QASPER v0.3",
+  "split": "dev",
+  "n_papers": 60,
+  "seed": 42,
+  "methods": [
+    "bm25",
+    "dense:minilm",
+    "dense:bge",
+    "hybrid:minilm",
+    "hybrid:bge"
+  ],
+  "sizes": [
+    256,
+    512,
+    768
+  ],
+  "relevance": "retrieved chunk covers a gold evidence paragraph if it contains >=60% of its content words",
+  "query_filter": "questions where all annotators found it answerable and evidence is non-empty (first annotator's evidence)",
+  "date": "2026-12-14T13:13:01",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "2.2",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 5940,
+  "ndcg_removed": "nDCG columns were removed after the run: the ideal DCG assumed one relevant chunk per gold item, but several chunks can cover the same item, giving values > 1. Bug fixed in metrics.retrieval_scores for later runs; these files report P/R/Hit/MRR/budget recall only."
+}

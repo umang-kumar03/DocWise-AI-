@@ -1,0 +1,37 @@
+{
+  "experiment": "retrieval_methods",
+  "dataset": "real-world PDFs",
+  "split": "test",
+  "setting": "search only the question's document",
+  "chunking": "recursive-256",
+  "n_docs": 8,
+  "n_chunks": 1424,
+  "embedding_seconds": {
+    "bge": 222.11098845500055,
+    "minilm": 28.01278213599835
+  },
+  "methods": [
+    "bm25",
+    "dense:minilm",
+    "dense:bge",
+    "hybrid:minilm",
+    "hybrid:bge",
+    "hybrid:minilm+rerank",
+    "hybrid:bge+rerank"
+  ],
+  "relevance": "chunk from gold doc whose page range overlaps annotated supporting pages",
+  "annotation": "LLM-assisted questions; supporting pages located by verbatim anchor; not human-verified",
+  "date": "2026-12-14T14:44:16",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "2.2",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 161
+}

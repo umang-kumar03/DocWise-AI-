@@ -1,0 +1,26 @@
+/* DocWise AI – Option A (premium ChatGPT-style workspace). Light theme, navy accents. */
+:root { --navy:#1f3a68; --ink:#1b2333; --muted:#6b778c; --line:#e6eaf0; --soft:#f7f8fa; }
+html, body, [class*="css"] { font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+.block-container { max-width: 860px; padding-top: 1.6rem; padding-bottom: 6rem; }
+section[data-testid="stSidebar"] { background: var(--soft); border-right: 1px solid var(--line); }
+section[data-testid="stSidebar"] .block-container { padding-top: 1rem; }
+.dw-brand { font-weight: 700; font-size: 1.25rem; color: var(--navy); margin-bottom: .4rem; }
+.dw-brand span { color: var(--navy); margin-right: .35rem; }
+.dw-doc { font-size: .86rem; line-height: 1.25; }
+.dw-sub { font-size: .74rem; color: var(--muted); }
+.dw-ok { color: #1d7a46; } .dw-busy { color: #b06a00; } .dw-bad { color: #b42318; }
+.dw-stats { font-size: .74rem; color: var(--muted); background: #eef1f5; border-radius: 6px; padding: 6px 8px; margin: 6px 0 10px; }
+.dw-empty { text-align: center; margin: 9vh auto 2rem; max-width: 560px; }
+.dw-empty h1 { font-size: 1.9rem; color: var(--ink); margin-bottom: .3rem; }
+.dw-empty p { color: var(--muted); }
+.dw-calc { background: #f6f8fb; border-left: 3px solid var(--navy); padding: 10px 12px; border-radius: 4px;
+           font-family: ui-monospace, Menlo, monospace; font-size: .88rem; margin: .4rem 0 .6rem; }
+.dw-calc .h { font-family: Inter, sans-serif; font-size: .7rem; color: var(--muted); text-transform: uppercase; }
+.dw-badge { display:inline-block; font-size:.7rem; padding:1px 7px; border-radius:4px; background:#e8eefb; color:var(--navy); margin-right:4px; }
+.dw-warn { font-size:.75rem; color:#8a5a00; }
+.dw-pending { background:#fde8e8; color:#a32020; font-size:.7rem; padding:1px 6px; border-radius:4px; }
+div[data-testid="stChatMessage"] { padding: .35rem 0; }
+.stButton > button { border-radius: 16px; border: 1px solid #d5dce6; color: var(--navy); font-size: .82rem; padding: .2rem .8rem; }
+.stButton > button[kind="primary"] { background: var(--navy); color: #fff; border: 0; }
+div[data-testid="stChatInput"] textarea { border-radius: 22px !important; }
+div[class*="st-key-rm_"] button { padding: .1rem .4rem; min-height: 1.6rem; border-radius: 8px; color: #8a94a6; }

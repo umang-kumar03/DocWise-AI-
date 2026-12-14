@@ -1,0 +1,44 @@
+# DocWise AI runtime settings. Every value can be overridden by an environment
+# variable prefixed with DOCWISE_ (e.g. DOCWISE_MAX_UPLOAD_MB=100).
+app:
+  name: DocWise AI
+  data_dir: ~/.docwise/workspaces      # per-session document stores live here
+  cache_dir: ~/.docwise/cache          # visual-analysis + LLM response cache
+  max_upload_mb: 50
+  max_files_per_session: 10
+  max_pages_per_document: 600
+  request_timeout_s: 120
+
+ingestion:
+  ocr_enabled: true                    # needs the tesseract binary; skipped if missing
+  ocr_min_chars_per_page: 40           # pages with less text than this are OCR candidates
+  ocr_language: eng
+  render_dpi: 110                      # page previews / images sent to the multimodal LLM
+  header_footer_min_ratio: 0.5         # a line repeated on >= 50% of pages is a header/footer
+  visual_page_min_drawings: 25         # vector drawings needed to flag a chart-like page
+  visual_page_min_image_area: 0.12     # fraction of page area covered by raster images
+
+chunking:
+  strategy: recursive                  # fixed | recursive (selected on dev experiments)
+  chunk_size_tokens: 256
+  chunk_overlap_tokens: 32
+  table_rows_per_chunk: 25
+
+retrieval:
+  embedding_model: minilm              # minilm | bge  (see model_config.yaml)
+  mode: hybrid                         # bm25 | dense | hybrid
+  top_k_dense: 30
+  top_k_bm25: 30
+  rrf_k: 60
+  rerank: true
+  rerank_top_n: 20
+  final_top_k: 6
+
+answering:
+  # Evidence sufficiency gate on the max cross-encoder logit of the reranked evidence.
+  # Calibrated on QASPER dev: largest threshold keeping >= 90% of answerable dev questions
+  # (see experiments/results/sufficiency_threshold.json). A relevance cut-off, not a probability.
+  sufficiency_threshold: -5.43
+  max_visual_pages_per_answer: 2
+  insufficient_message: "The uploaded documents do not contain sufficient information to answer this question reliably."
+  summary_section_tokens: 1800

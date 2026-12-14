@@ -1,0 +1,48 @@
+{
+  "selected_on": "qasper dev",
+  "rule": "largest threshold keeping >= 90% of answerable dev questions",
+  "threshold": -5.43,
+  "dev": {
+    "tp": 231,
+    "tn": 3,
+    "fp": 15,
+    "fn": 25,
+    "precision": 0.9390243902439024,
+    "recall": 0.90234375,
+    "f1": 0.9203187250996016,
+    "accuracy": 0.8540145985401459,
+    "balanced_accuracy": 0.5345052083333334
+  },
+  "balanced_accuracy_optimum": {
+    "threshold": 0.5,
+    "dev": {
+      "tp": 154,
+      "tn": 13,
+      "fp": 5,
+      "fn": 102,
+      "precision": 0.9685534591194969,
+      "recall": 0.6015625,
+      "f1": 0.7421686746987951,
+      "accuracy": 0.6094890510948905,
+      "balanced_accuracy": 0.6618923611111112
+    }
+  },
+  "dev_auc": 0.6731770833333334,
+  "n_dev": 274,
+  "n_dev_unanswerable": 18,
+  "note": "Threshold on max cross-encoder logit. Retrieval-relevance gate, not a calibrated probability.",
+  "test": {
+    "tp": 213,
+    "tn": 3,
+    "fp": 11,
+    "fn": 26,
+    "precision": 0.9508928571428571,
+    "recall": 0.891213389121339,
+    "f1": 0.920086393088553,
+    "accuracy": 0.8537549407114624,
+    "balanced_accuracy": 0.5527495517035266
+  },
+  "test_auc": 0.6476389719067543,
+  "n_test": 253,
+  "n_test_unanswerable": 14
+}

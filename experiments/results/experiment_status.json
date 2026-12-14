@@ -1,0 +1,191 @@
+{
+  "generated": "2026-12-14T15:07:28",
+  "experiments": [
+    {
+      "id": "qasper_chunking_dev",
+      "description": "Chunking: fixed vs recursive x 256/512/768 (QASPER dev)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py qasper-chunking --split dev --n-papers 60",
+      "dataset": "QASPER v0.3",
+      "split": "dev",
+      "sample": "n_papers=60, n_rows=5940",
+      "date": "2026-12-14T13:13:01"
+    },
+    {
+      "id": "realworld_chunking_dev",
+      "description": "Chunking on real-world dev PDFs",
+      "status": "RUN",
+      "command": "python scripts/run_realworld_eval.py --split dev --chunking-sweep",
+      "dataset": "real-world PDFs",
+      "split": "dev",
+      "sample": "n_docs=13, n_questions=40, n_rows=1200",
+      "date": "2026-12-14T13:56:40"
+    },
+    {
+      "id": "qasper_retrieval_dev",
+      "description": "Retrieval methods (QASPER dev)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py qasper-retrieval --split dev --n-papers 80",
+      "dataset": "QASPER v0.3",
+      "split": "dev",
+      "sample": "n_papers=80, n_rows=1757",
+      "date": "2026-12-14T14:26:01"
+    },
+    {
+      "id": "qasper_retrieval_test",
+      "description": "Retrieval methods (QASPER test)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py qasper-retrieval --split test --n-papers 80",
+      "dataset": "QASPER v0.3",
+      "split": "test",
+      "sample": "n_papers=80, n_rows=1652",
+      "date": "2026-12-14T14:37:57"
+    },
+    {
+      "id": "finqa_retrieval_dev",
+      "description": "Evidence retrieval (FinQA dev)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py finqa-retrieval --split dev --n 300",
+      "dataset": "finqa",
+      "split": "dev",
+      "sample": "n_examples=300, n_rows=2100",
+      "date": "2026-12-14T12:20:14"
+    },
+    {
+      "id": "finqa_retrieval_test",
+      "description": "Evidence retrieval (FinQA test)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py finqa-retrieval --split test --n 500",
+      "dataset": "finqa",
+      "split": "test",
+      "sample": "n_examples=500, n_rows=3500",
+      "date": "2026-12-14T12:35:33"
+    },
+    {
+      "id": "tatqa_retrieval_dev",
+      "description": "Evidence retrieval (TAT-QA dev)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py tatqa-retrieval --split dev --n 300",
+      "dataset": "tatqa",
+      "split": "dev",
+      "sample": "n_examples=300, n_rows=2100",
+      "date": "2026-12-14T12:24:49"
+    },
+    {
+      "id": "tatqa_retrieval_test",
+      "description": "Evidence retrieval (TAT-QA test)",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py tatqa-retrieval --split test --n 500",
+      "dataset": "tatqa",
+      "split": "test",
+      "sample": "n_examples=500, n_rows=3500",
+      "date": "2026-12-14T12:43:49"
+    },
+    {
+      "id": "realworld_retrieval_dev",
+      "description": "Retrieval on real-world dev PDFs",
+      "status": "RUN",
+      "command": "python scripts/run_realworld_eval.py --split dev",
+      "dataset": "real-world PDFs",
+      "split": "dev",
+      "sample": "n_docs=13, n_rows=280",
+      "date": "2026-12-14T14:04:41"
+    },
+    {
+      "id": "realworld_retrieval_test",
+      "description": "Retrieval on held-out real-world PDFs",
+      "status": "RUN",
+      "command": "python scripts/run_realworld_eval.py --split test",
+      "dataset": "real-world PDFs",
+      "split": "test",
+      "sample": "n_docs=8, n_rows=161",
+      "date": "2026-12-14T14:44:16"
+    },
+    {
+      "id": "calculator_validation",
+      "description": "Safe calculator on gold FinQA/TAT-QA programs",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py calculator",
+      "dataset": "",
+      "split": "",
+      "sample": "FinQA dev n=881, FinQA test n=1140, TAT-QA dev n=718, TAT-QA test n=699",
+      "date": "2026-12-14T11:37:10"
+    },
+    {
+      "id": "sufficiency_threshold",
+      "description": "Unanswerable gate calibration (QASPER dev) + test",
+      "status": "RUN",
+      "command": "python scripts/run_benchmarks.py calibrate --split dev && python scripts/run_benchmarks.py calibrate --split test",
+      "dataset": "",
+      "split": "",
+      "sample": "n_dev=274, n_test=253",
+      "date": ""
+    },
+    {
+      "id": "chartqa_test",
+      "description": "ChartQA visual QA (Gemini vision)",
+      "status": "NOT RUN",
+      "command": "python scripts/run_benchmarks.py chartqa --split test --n 300",
+      "dataset": "ChartQA (HuggingFaceM4/ChartQA)",
+      "split": "test",
+      "sample": "",
+      "date": "2026-12-14T12:43:52",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    },
+    {
+      "id": "e2e_answers_dev",
+      "description": "End-to-end answers, citations, faithfulness, cost (dev)",
+      "status": "NOT RUN",
+      "command": "python scripts/run_e2e_eval.py --split dev --judge",
+      "dataset": "",
+      "split": "",
+      "sample": "",
+      "date": "",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    },
+    {
+      "id": "e2e_answers_test",
+      "description": "End-to-end answers, citations, faithfulness, cost (test)",
+      "status": "NOT RUN",
+      "command": "python scripts/run_e2e_eval.py --split test --judge",
+      "dataset": "",
+      "split": "",
+      "sample": "",
+      "date": "",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    },
+    {
+      "id": "ablation_multimodal_test",
+      "description": "Multimodal ablation: text-only vs page images",
+      "status": "NOT RUN",
+      "command": "python scripts/run_ablation_study.py multimodal --split test",
+      "dataset": "",
+      "split": "",
+      "sample": "",
+      "date": "",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    },
+    {
+      "id": "ablation_rerank_test",
+      "description": "Reranker ablation on generated answers",
+      "status": "NOT RUN",
+      "command": "python scripts/run_ablation_study.py rerank --split test",
+      "dataset": "",
+      "split": "",
+      "sample": "",
+      "date": "",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    },
+    {
+      "id": "live_gemini_tests",
+      "description": "Live Gemini integration tests",
+      "status": "NOT RUN",
+      "command": "GEMINI_API_KEY=... python -m pytest -m live -q",
+      "dataset": "",
+      "split": "",
+      "sample": "",
+      "date": "",
+      "reason": "needs GEMINI_API_KEY (not available in the build environment)"
+    }
+  ]
+}

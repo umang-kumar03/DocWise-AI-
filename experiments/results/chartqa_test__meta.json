@@ -1,0 +1,9 @@
+{
+  "experiment": "chartqa_visual_qa",
+  "dataset": "ChartQA (HuggingFaceM4/ChartQA)",
+  "split": "test",
+  "date": "2026-12-14T12:43:52",
+  "status": "NOT RUN",
+  "reason": "GEMINI_API_KEY not available in the build environment",
+  "command": "GEMINI_API_KEY=... python scripts/run_benchmarks.py chartqa --split test --n 300"
+}

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.streamlit/secrets.toml
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+# local data / caches (re-downloadable)
+data/raw/
+data/downloads/
+~/.docwise/
+.docwise/
+*.faiss
+*.pkl
+# keep curated small artefacts under experiments/results and data/manifests

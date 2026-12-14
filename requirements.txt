@@ -1,0 +1,24 @@
+# DocWise AI runtime dependencies (versions tested in the build environment, Python 3.13, CPU).
+# Install CPU-only torch first on small machines: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+sentence-transformers>=3.0,<7
+transformers>=4.44
+huggingface-hub>=0.24
+faiss-cpu>=1.8
+rank-bm25==0.2.2
+pymupdf>=1.24
+numpy>=1.26
+pandas>=2.2
+scipy>=1.11
+matplotlib>=3.8
+plotly>=5.20
+google-genai>=1.0
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+python-multipart>=0.0.9
+PyYAML>=6.0
+python-dotenv>=1.0
+requests>=2.31
+streamlit>=1.40
+pyarrow>=15

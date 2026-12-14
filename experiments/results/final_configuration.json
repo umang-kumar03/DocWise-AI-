@@ -1,0 +1,235 @@
+{
+  "generated": "2026-12-14T15:07:29",
+  "chunking": {
+    "strategy": "recursive",
+    "chunk_size_tokens": 256,
+    "chunk_overlap_tokens": 32,
+    "table_rows_per_chunk": 25
+  },
+  "retrieval": {
+    "embedding_model": "minilm",
+    "mode": "hybrid",
+    "top_k_dense": 30,
+    "top_k_bm25": 30,
+    "rrf_k": 60,
+    "rerank": true,
+    "rerank_top_n": 20,
+    "final_top_k": 6
+  },
+  "answering": {
+    "sufficiency_threshold": -5.43,
+    "max_visual_pages_per_answer": 2
+  },
+  "models": {
+    "embeddings": {
+      "minilm": {
+        "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+        "dim": 384,
+        "max_seq_length": 256,
+        "query_prefix": "",
+        "passage_prefix": "",
+        "normalize": true
+      },
+      "bge": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "dim": 768,
+        "max_seq_length": 512,
+        "query_prefix": "Represent this sentence for searching relevant passages: ",
+        "passage_prefix": "",
+        "normalize": true
+      }
+    },
+    "reranker": {
+      "model_id": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "max_length": 512,
+      "batch_size": 32
+    },
+    "llm": {
+      "provider": "gemini",
+      "model_id": "gemini-3.6-flash",
+      "temperature": 0.1,
+      "max_output_tokens": 2048,
+      "max_retries": 3,
+      "timeout_s": 90,
+      "price_input_per_m": 0.3,
+      "price_output_per_m": 2.5
+    }
+  },
+  "selection_rule": "chunking: best dev budget-matched recall (r@1000w); retrieval method: best dev Recall@5/MRR across QASPER, FinQA, TAT-QA and real-world dev; within ~0.01 prefer the cheaper option (MiniLM over BGE, no reranker over reranker); test splits used only for reporting",
+  "dev_evidence": {
+    "qasper_chunking_dev": {
+      "fixed-256": 0.641,
+      "fixed-512": 0.528,
+      "fixed-768": 0.456,
+      "recursive-256": 0.702,
+      "recursive-512": 0.625,
+      "recursive-768": 0.606
+    },
+    "realworld_chunking_dev": {
+      "fixed-256": 0.95,
+      "fixed-512": 0.775,
+      "fixed-768": 0.65,
+      "recursive-256": 0.95,
+      "recursive-512": 0.825,
+      "recursive-768": 0.85
+    },
+    "qasper_retrieval_dev": {
+      "bm25": {
+        "r@5": 0.483,
+        "mrr": 0.328
+      },
+      "dense:bge": {
+        "r@5": 0.584,
+        "mrr": 0.431
+      },
+      "dense:minilm": {
+        "r@5": 0.564,
+        "mrr": 0.401
+      },
+      "hybrid:bge": {
+        "r@5": 0.595,
+        "mrr": 0.431
+      },
+      "hybrid:bge+rerank": {
+        "r@5": 0.632,
+        "mrr": 0.455
+      },
+      "hybrid:minilm": {
+        "r@5": 0.58,
+        "mrr": 0.421
+      },
+      "hybrid:minilm+rerank": {
+        "r@5": 0.628,
+        "mrr": 0.454
+      }
+    },
+    "finqa_retrieval_dev": {
+      "bm25": {
+        "r@5": 0.842,
+        "mrr": 0.733
+      },
+      "dense:bge": {
+        "r@5": 0.845,
+        "mrr": 0.799
+      },
+      "dense:minilm": {
+        "r@5": 0.817,
+        "mrr": 0.789
+      },
+      "hybrid:bge": {
+        "r@5": 0.856,
+        "mrr": 0.787
+      },
+      "hybrid:bge+rerank": {
+        "r@5": 0.836,
+        "mrr": 0.772
+      },
+      "hybrid:minilm": {
+        "r@5": 0.859,
+        "mrr": 0.781
+      },
+      "hybrid:minilm+rerank": {
+        "r@5": 0.836,
+        "mrr": 0.773
+      }
+    },
+    "tatqa_retrieval_dev": {
+      "bm25": {
+        "r@5": 0.921,
+        "mrr": 0.898
+      },
+      "dense:bge": {
+        "r@5": 0.98,
+        "mrr": 0.881
+      },
+      "dense:minilm": {
+        "r@5": 0.968,
+        "mrr": 0.825
+      },
+      "hybrid:bge": {
+        "r@5": 0.993,
+        "mrr": 0.92
+      },
+      "hybrid:bge+rerank": {
+        "r@5": 0.983,
+        "mrr": 0.916
+      },
+      "hybrid:minilm": {
+        "r@5": 0.988,
+        "mrr": 0.894
+      },
+      "hybrid:minilm+rerank": {
+        "r@5": 0.983,
+        "mrr": 0.916
+      }
+    },
+    "realworld_retrieval_dev": {
+      "bm25": {
+        "r@5": 0.9,
+        "mrr": 0.757
+      },
+      "dense:bge": {
+        "r@5": 0.8,
+        "mrr": 0.72
+      },
+      "dense:minilm": {
+        "r@5": 0.775,
+        "mrr": 0.661
+      },
+      "hybrid:bge": {
+        "r@5": 0.9,
+        "mrr": 0.751
+      },
+      "hybrid:bge+rerank": {
+        "r@5": 0.95,
+        "mrr": 0.806
+      },
+      "hybrid:minilm": {
+        "r@5": 0.9,
+        "mrr": 0.748
+      },
+      "hybrid:minilm+rerank": {
+        "r@5": 0.95,
+        "mrr": 0.804
+      }
+    },
+    "sufficiency_threshold": -5.43,
+    "gate": [
+      {
+        "set": "QASPER dev",
+        "answerable": 256,
+        "unanswerable": 18,
+        "answerable kept": 0.902,
+        "unanswerable refused": 0.167,
+        "AUC": 0.673
+      },
+      {
+        "set": "QASPER test",
+        "answerable": 239,
+        "unanswerable": 14,
+        "answerable kept": 0.891,
+        "unanswerable refused": 0.214,
+        "AUC": 0.648
+      },
+      {
+        "set": "real-world dev",
+        "answerable": 40,
+        "unanswerable": 6,
+        "answerable kept": 1.0,
+        "unanswerable refused": 0.5,
+        "AUC": 0.921
+      },
+      {
+        "set": "real-world test",
+        "answerable": 23,
+        "unanswerable": 4,
+        "answerable kept": 1.0,
+        "unanswerable refused": 0.5,
+        "AUC": 1.0
+      }
+    ]
+  },
+  "training_or_finetuning": "none",
+  "summary": "recursive-256 chunks \u00b7 hybrid BM25 + minilm (RRF k=60) \u00b7 cross-encoder rerank top-20 \u00b7 gate -5.43",
+  "reason": "Chunking: best budget-matched recall on QASPER and real-world dev. MiniLM: within ~0.01 of BGE on dev at ~7x lower embedding cost. Reranker: +0.04-0.05 recall on long-document dev sets (QASPER, real PDFs), no gain on FinQA. Gate: keeps >= 90% of answerable QASPER dev questions."
+}

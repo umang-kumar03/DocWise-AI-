@@ -1,0 +1,31 @@
+{
+  "experiment": "retrieval_methods",
+  "dataset": "finqa",
+  "split": "dev",
+  "n_examples": 300,
+  "seed": 42,
+  "methods": [
+    "bm25",
+    "dense:minilm",
+    "dense:bge",
+    "hybrid:minilm",
+    "hybrid:bge",
+    "hybrid:minilm+rerank",
+    "hybrid:bge+rerank"
+  ],
+  "corpus": "per-question candidate set (its own report's sentences/rows)",
+  "wall_s": 378.3499965400001,
+  "date": "2026-12-14T12:20:14",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "2.2",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 2100
+}

@@ -1,0 +1,9 @@
+doc_id,domain,split,pages,tables,images,visual_pages,ocr_pages,parse_s,parse_s_per_page,max_rss_mb
+fin_04,finance,test,65,52,4,2,1,18.59,0.286,517.1
+fin_05,finance,test,55,35,5,3,1,14.19,0.258,608.0
+res_04,research,test,13,7,0,1,0,4.9,0.377,637.3
+res_05,research,test,19,5,2,5,0,4.34,0.229,652.4
+edu_03,education,test,173,63,1,24,0,38.56,0.223,681.2
+bank_03,banking_regulatory,test,38,6,1,12,5,8.11,0.213,681.2
+biz_03,business,test,5,1,5,1,0,1.27,0.254,681.2
+gen_02,general,test,46,12,2,8,3,10.46,0.227,767.7

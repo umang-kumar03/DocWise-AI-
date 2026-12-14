@@ -1,0 +1,33 @@
+embeddings:
+  minilm:
+    model_id: sentence-transformers/all-MiniLM-L6-v2
+    dim: 384
+    max_seq_length: 256
+    query_prefix: ""
+    passage_prefix: ""
+    normalize: true
+  bge:
+    model_id: BAAI/bge-base-en-v1.5
+    dim: 768
+    max_seq_length: 512
+    # BGE v1.5 recommends this instruction for short query -> passage retrieval.
+    query_prefix: "Represent this sentence for searching relevant passages: "
+    passage_prefix: ""
+    normalize: true
+
+reranker:
+  model_id: cross-encoder/ms-marco-MiniLM-L-6-v2
+  max_length: 512
+  batch_size: 32
+
+llm:
+  provider: gemini                     # gemini | mock
+  # Stable Flash id per ai.google.dev models page (checked 2026-12-14). Configurable; verify availability with scripts/check_gemini.py before use.
+  model_id: gemini-3.6-flash
+  temperature: 0.1
+  max_output_tokens: 2048
+  max_retries: 3
+  timeout_s: 90
+  # Rough USD cost per 1M tokens used only for cost *estimates*; update from the official pricing page.
+  price_input_per_m: 0.30
+  price_output_per_m: 2.50

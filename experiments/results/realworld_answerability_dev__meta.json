@@ -1,0 +1,7 @@
+{
+  "split": "dev",
+  "n": 46,
+  "n_unanswerable": 6,
+  "auc": 0.9208333333333333,
+  "threshold_from_qasper_dev": null
+}

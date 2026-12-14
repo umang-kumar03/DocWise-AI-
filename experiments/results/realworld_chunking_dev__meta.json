@@ -1,0 +1,21 @@
+{
+  "experiment": "chunking",
+  "dataset": "real-world PDFs",
+  "split": "dev",
+  "n_docs": 13,
+  "n_questions": 40,
+  "date": "2026-12-14T13:56:40",
+  "versions": {
+    "python": "3.13.18",
+    "torch": "2.15.0+cu132",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "2.2",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 1200,
+  "ndcg_removed": "nDCG columns were removed after the run: the ideal DCG assumed one relevant chunk per gold item, but several chunks can cover the same item, giving values > 1. Bug fixed in metrics.retrieval_scores for later runs; these files report P/R/Hit/MRR/budget recall only."
+}

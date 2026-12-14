@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>DocWise AI UI options</title>
+<meta name="claude:search" content="Three rendered UI mockups of the same single-page DocWise AI document-chat workspace: a ChatGPT-style option, a NotebookLM-style three-pane option and a minimal enterprise option. Pick an option and a state (empty, documents, chat, table answer, evidence, evaluation) to compare them.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;background:#fff;color:#14161a}
+header{padding:14px 18px;border-bottom:1px solid #dde3ea;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:20px;margin:0 16px 0 0;color:#1f3a68}button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid #c9d3e0;background:#fff;color:#1f3a68;cursor:pointer;min-height:44px}
+button.on{background:#1f3a68;color:#fff}p{margin:6px 18px;color:#556}iframe{width:100%;height:900px;border:0}</style></head><body>
+<header><h1>Pick a DocWise AI layout</h1><span id="opts"></span></header>
+<p>Same features in all three. Use the state tabs inside each mockup. All names and numbers are sample content for layout review only.</p>
+<iframe id="f" title="mockup"></iframe>
+<script>{const o=[["A","A · ChatGPT-style"],["B","B · NotebookLM-style"],["C","C · Minimal enterprise"]];
+const box=document.getElementById('opts'),f=document.getElementById('f');
+function go(k){f.src='option_'+k+'.html#empty';box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+box.innerHTML=o.map(x=>'<button data-k="'+x[0]+'">'+x[1]+'</button>').join('');
+box.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.k)});go('A');}</script></body></html>
