@@ -20,7 +20,22 @@ jobs:
       - id: install
         run: bash scripts/install_cpu.sh
       - name: Run all non-live tests with real retrievers
-        run: .venv/bin/python -m pytest -q -m 'not live' --tb=short
+        run: |
+          set -o pipefail
+          .venv/bin/python -m pytest -q -m 'not live' --tb=short | tee "$RUNNER_TEMP/tests.log"
+      - name: Publish test counts and failing test names
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+          lines = (pathlib.Path(os.environ["RUNNER_TEMP"])/"tests.log").read_text().splitlines()
+          for line in lines:
+              match = re.match(r"(?:FAILED|ERROR) (tests/[a-zA-Z0-9_/.:]+)", line)
+              if match:
+                  print("::error::" + match[1])
+          if lines and re.fullmatch(r"[a-z0-9 ,.]+", lines[-1]):
+              print("::notice::" + lines[-1])
+          PY
       - name: Execute embedding, retrieval and reranking notebooks
         if: always() && steps.install.outcome == 'success'
         run: |

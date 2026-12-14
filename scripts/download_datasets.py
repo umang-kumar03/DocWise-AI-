@@ -32,9 +32,14 @@ def fetch(url: str, dest: Path) -> Path:
         return out
     print("  GET", url)
     req = urllib.request.Request(url, headers={"User-Agent": "docwise-dataset-downloader"})
-    with urllib.request.urlopen(req, timeout=300) as r, open(out, "wb") as f:
+    partial = out.with_suffix(out.suffix + ".part")
+    with urllib.request.urlopen(req, timeout=300) as r, open(partial, "wb") as f:
         while chunk := r.read(1 << 20):
             f.write(chunk)
+        expected = r.headers.get("Content-Length")
+        if not f.tell() or (expected and f.tell() != int(expected)):
+            raise IOError("Incomplete download")
+    partial.replace(out)
     return out
 
 
@@ -44,6 +49,7 @@ def main():
     ap.add_argument("--only", nargs="+", choices=["finqa", "tatqa", "qasper", "chartqa"])
     a = ap.parse_args()
     root = Path(a.dest)
+    failures = []
     for name in a.only or ["finqa", "tatqa", "qasper", "chartqa"]:
         d = root / name
         d.mkdir(parents=True, exist_ok=True)
@@ -53,6 +59,9 @@ def main():
                 from huggingface_hub import snapshot_download
                 snapshot_download("HuggingFaceM4/ChartQA", repo_type="dataset", local_dir=str(d),
                                   allow_patterns=["data/val-*.parquet", "data/test-*.parquet"])
+                for split in ("val", "test"):
+                    if not any((d/"data").glob(split+"-*.parquet")):
+                        raise FileNotFoundError("Missing ChartQA split")
                 continue
             for url in SOURCES[name]:
                 f = fetch(url, d)
@@ -62,7 +71,10 @@ def main():
             for f in sorted(d.glob("*.json")):
                 print(f"  {f.name}: {f.stat().st_size/1e6:.1f} MB sha256={hashlib.sha256(f.read_bytes()).hexdigest()[:16]}")
         except Exception as e:  # network / proxy problems are reported, not hidden
-            print(f"  FAILED: {type(e).__name__}: {e}", file=sys.stderr)
+            failures.append(name)
+            print(f"  FAILED: {name} ({type(e).__name__})", file=sys.stderr)
+    if failures:
+        sys.exit("Incomplete datasets: " + ", ".join(failures))
 
 
 if __name__ == "__main__":

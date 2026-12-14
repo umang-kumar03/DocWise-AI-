@@ -174,7 +174,7 @@ class MockLLM(LLMProvider):
             return "[Offline extractive mode – no LLM] Leading sentences:\n" + "\n".join(f"- {x[:300]}" for x in sents[:5])
         question = q.group(1)
         qtok = {w for w in re.findall(r"[a-z0-9]+", question.lower()) if len(w) > 2}
-        qtok -= set("what when where which who why how are was were the for and does did from this that with about report document according".split())
+        qtok -= set("what when where which who why how are was were the for and does did from this that with about report document according explain given notes".split())
         best, best_sid, best_score = "", "", 0.0
         for sid, body in re.findall(r"<source id=\"(S\d+)\"[^>]*>\n(.*?)\n</source>", prompt, re.S):
             for sent in re.split(r"(?<=[.!?])\s+|\n", body):

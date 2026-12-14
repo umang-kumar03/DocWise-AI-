@@ -79,6 +79,13 @@ class BM25Index:
         if not q:
             return []
         scores = self.bm25.get_scores(q)
+        # Okapi IDF is zero for a term in one of two passages and can be
+        # negative for a single passage. Keep actual matches in tiny indexes.
+        if (len(self.tokens) if allowed is None else np.count_nonzero(allowed)) <= 2 and not np.any(
+            scores > 0 if allowed is None else scores[allowed] > 0
+        ):
+            terms = set(q)
+            scores = np.array([len(terms.intersection(words)) for words in self.tokens], dtype=float)
         if allowed is not None:
             scores = np.where(allowed, scores, -np.inf)
         order = np.argsort(-scores)[:k]

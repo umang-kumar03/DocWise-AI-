@@ -309,7 +309,7 @@ def main():
     ap.add_argument("--sizes", type=int, nargs="+", default=[256, 512, 768])
     ap.add_argument("--chunking", default="recursive-256")
     ap.add_argument("--methods", nargs="+")
-    ap.add_argument("--answerability", action="store_true", default=True)
+    ap.add_argument("--answerability", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--gate-method", default="hybrid:minilm+rerank")
     args = ap.parse_args()
     {"qasper-chunking": qasper_chunking, "qasper-retrieval": qasper_retrieval,
