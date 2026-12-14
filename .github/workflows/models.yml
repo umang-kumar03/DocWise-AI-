@@ -1,5 +1,11 @@
 name: Pretrained model validation
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      run_notebooks:
+        description: Execute the three model notebooks after testing
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -37,7 +43,7 @@ jobs:
               print("::notice::" + lines[-1])
           PY
       - name: Execute embedding, retrieval and reranking notebooks
-        if: always() && steps.install.outcome == 'success'
+        if: always() && inputs.run_notebooks && steps.install.outcome == 'success'
         run: |
           source .venv/bin/activate
           python -m ipykernel install --user --name docwise-ci
@@ -48,7 +54,7 @@ jobs:
           done
           exit "$failed"
       - uses: actions/upload-artifact@v4
-        if: always() && steps.install.outcome == 'success'
+        if: always() && inputs.run_notebooks && steps.install.outcome == 'success'
         with:
           name: executed-model-notebooks
           path: ${{ runner.temp }}/executed/*.ipynb
