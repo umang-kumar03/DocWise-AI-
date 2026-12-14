@@ -179,8 +179,14 @@ class DocWiseEngine:
         if INSUFFICIENT in text:
             ans.status = "insufficient_evidence"
             ans.citations = []
-        elif not rep.valid_ids:
-            ans.warnings.append("answer has no verifiable citation – treat as unsupported")
+        elif not rep.valid_ids or (self.llm.is_live and ans.task == "qa" and (
+                rep.invalid_ids or not rep.sentence_support or
+                (not (ans.calculation or {}).get("used") and not ans.retrieval_debug.get("page_images_sent")
+                 and any(row["missing_numbers"] for row in rep.sentence_support)))):
+            ans.answer, ans.status, ans.citations = INSUFFICIENT, "insufficient_evidence", []
+            ans.warnings.append("Answer withheld because its citations or figures could not be verified.")
+        elif rep.uncited_sentences or rep.mean_support < 0.3:
+            ans.warnings.append("Some claims lack direct lexical support. Check the cited pages.")
         # attach tables for cited table chunks
         for c in ans.citations:
             if c.content_type == "table":
@@ -225,7 +231,7 @@ class DocWiseEngine:
             ans.status, ans.answer = "error", f"The language model request failed: {e}"
             return ans
         ans.usage = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
-                     "images": r.images_sent, "est_cost_usd": round(self.llm.estimate_cost(r), 6)}
+                     "images": r.images_sent, "est_cost_usd": self.llm.estimate_cost(r)}
         self._finish(ans, r.text, evidence)
         ans.timings_ms = {"retrieval": round((t_ret - t0) * 1000, 1), **{k: round(v, 1) for k, v in dbg.get("timings_ms", {}).items()},
                           "llm": round(r.latency_ms, 1), "total": round((time.perf_counter() - t0) * 1000, 1)}

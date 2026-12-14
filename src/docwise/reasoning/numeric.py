@@ -124,7 +124,7 @@ def numbers_in_text(text: str) -> list[float]:
 
 def value_in_evidence(value: float, evidence: str, rel_tol: float = 1e-6) -> bool:
     """True if `value` (as written, before scaling) appears among the numbers in `evidence`."""
-    return any(math.isclose(value, n, rel_tol=rel_tol, abs_tol=1e-9) or math.isclose(abs(value), abs(n), rel_tol=rel_tol)
+    return any(math.isclose(value, n, rel_tol=rel_tol, abs_tol=1e-9)
                for n in numbers_in_text(evidence))
 
 
@@ -193,7 +193,7 @@ def calculate(operation: str, operands: list[Operand], evidence: Optional[dict[s
     all_ok = True
     if evidence is not None:
         for o in operands:
-            src = evidence.get(o.source_id, "") if o.source_id else " ".join(evidence.values())
+            src = evidence.get(o.source_id, "") if o.source_id else ""
             o.verified = value_in_evidence(o.value, src)
             if not o.verified:
                 all_ok = False

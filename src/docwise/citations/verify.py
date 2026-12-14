@@ -44,7 +44,7 @@ class CitationReport:
 
 
 def _content_words(t: str) -> set[str]:
-    return {w for w in _WORD.findall(t.lower()) if w not in _STOP and len(w) > 1}
+    return {w for w in _WORD.findall(t.lower()) if w not in _STOP and (len(w) > 1 or w.isdigit())}
 
 
 def verify_citations(answer: str, evidence: list[RetrievedChunk]) -> CitationReport:
@@ -53,11 +53,11 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk]) -> CitationRep
     uniq = list(dict.fromkeys(cited))
     valid = [c for c in uniq if c in valid_map]
     invalid = [c for c in uniq if c not in valid_map]
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", answer) if len(s.strip()) > 25]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", answer) if _content_words(CITE_RE.sub("", s))]
     support, uncited = [], 0
     for s in sentences:
         ids = [c for c in CITE_RE.findall(s) if c in valid_map]
-        if s.startswith("|") or s.startswith("#"):
+        if s.startswith("#"):
             continue  # table rows / headings
         if not ids:
             uncited += 1
@@ -65,7 +65,8 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk]) -> CitationRep
         words = _content_words(CITE_RE.sub("", s))
         src = set().union(*[_content_words(valid_map[i].chunk.text) for i in ids])
         sup = len(words & src) / len(words) if words else 0.0
-        support.append({"sentence": s[:200], "sources": ids, "support": round(sup, 3)})
+        support.append({"missing_numbers": sorted(w for w in words - src if w[0].isdigit()),
+                        "sentence": s[:200], "sources": ids, "support": round(sup, 3)})
     return CitationReport(cited_ids=uniq, valid_ids=valid, invalid_ids=invalid, uncited_sentences=uncited,
                           sentence_support=support)
 

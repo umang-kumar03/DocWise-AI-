@@ -5,6 +5,7 @@ Docs: http://localhost:8000/docs
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 import logging
 import sys
 import time
@@ -17,7 +18,6 @@ if str(ROOT / "src") not in sys.path:
 
 from dotenv import load_dotenv  # noqa: E402
 from fastapi import FastAPI, Request  # noqa: E402
-from fastapi.encoders import jsonable_encoder  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
@@ -28,12 +28,12 @@ from backend.routes.api import router  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s")
 _old_factory = logging.getLogRecordFactory()
-_request_id: dict = {"value": "-"}
+_request_id = ContextVar("request_id", default="-")
 
 
 def _factory(*args, **kwargs):
     rec = _old_factory(*args, **kwargs)
-    rec.request_id = _request_id["value"]
+    rec.request_id = _request_id.get()
     return rec
 
 
@@ -47,7 +47,7 @@ app = FastAPI(title="DocWise AI API", version="1.0.0",
 @app.middleware("http")
 async def request_context(request: Request, call_next):
     rid = request.headers.get("X-Request-Id") or uuid.uuid4().hex[:12]
-    _request_id["value"] = rid
+    _request_id.set(rid)
     t = time.perf_counter()
     response = await call_next(request)
     response.headers["X-Request-Id"] = rid
@@ -59,20 +59,20 @@ async def request_context(request: Request, call_next):
 async def http_error(request: Request, exc: StarletteHTTPException):
     detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail), "code": f"http_{exc.status_code}"}
     return JSONResponse(status_code=exc.status_code, content={"error": detail.get("message"), "code": detail.get("code"),
-                                                              "request_id": _request_id["value"]})
+                                                              "request_id": _request_id.get()})
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"error": "invalid request", "code": "validation_error",
-                                                  "details": jsonable_encoder(exc.errors(), custom_encoder={Exception: str}), "request_id": _request_id["value"]})
+                                                  "details": [{"loc": e["loc"], "type": e["type"]} for e in exc.errors()], "request_id": _request_id.get()})
 
 
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
-    log.exception("unhandled error")
+    log.error("unhandled error: %s", type(exc).__name__)
     return JSONResponse(status_code=500, content={"error": "internal error", "code": "internal_error",
-                                                  "request_id": _request_id["value"]})
+                                                  "request_id": _request_id.get()})
 
 
 app.include_router(router, prefix="/api/v1")

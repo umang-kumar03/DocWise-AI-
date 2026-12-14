@@ -22,12 +22,12 @@ reranker:
 
 llm:
   provider: gemini                     # gemini | mock
-  # Stable Flash id per ai.google.dev models page (checked 2026-12-14). Configurable; verify availability with scripts/check_gemini.py before use.
+  # Imported Flash id, availability unverified. Configurable; verify availability with scripts/check_gemini.py before use.
   model_id: gemini-3.6-flash
   temperature: 0.1
   max_output_tokens: 2048
   max_retries: 3
   timeout_s: 90
   # Rough USD cost per 1M tokens used only for cost *estimates*; update from the official pricing page.
-  price_input_per_m: 0.30
-  price_output_per_m: 2.50
+  price_input_per_m: null
+  price_output_per_m: null

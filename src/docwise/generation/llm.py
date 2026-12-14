@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import threading
+from datetime import datetime, timezone
 import re
 import time
 from dataclasses import dataclass, field
@@ -59,12 +62,32 @@ class LLMProvider:
                  json_mode: bool = False, max_output_tokens: Optional[int] = None) -> LLMResponse:
         raise NotImplementedError
 
-    def estimate_cost(self, resp: LLMResponse) -> float:
+    def estimate_cost(self, resp: LLMResponse) -> Optional[float]:
         cfg = get_settings()["llm"]
+        if cfg.get("price_input_per_m") is None or cfg.get("price_output_per_m") is None:
+            return None
         return (resp.input_tokens * cfg.get("price_input_per_m", 0) + resp.output_tokens * cfg.get("price_output_per_m", 0)) / 1e6
 
 
+_usage_lock = threading.Lock()
+_daily_usage = {}
+
+
 class GeminiProvider(LLMProvider):
+    def _reserve_attempt(self):
+        """Count retries too. Process-local limits complement provider-side quotas."""
+        today = datetime.now(timezone.utc).date()
+        with _usage_lock:
+            if today not in _daily_usage:
+                _daily_usage.clear()
+                _daily_usage[today] = 0
+            if self.attempts >= int(os.getenv("DOCWISE_SESSION_CALLS", "30")):
+                raise LLMError("Session Gemini request limit reached.")
+            if _daily_usage[today] >= int(os.getenv("DOCWISE_DAILY_CALLS", "100")):
+                raise LLMError("Daily Gemini request limit reached.")
+            self.attempts += 1
+            _daily_usage[today] += 1
+
     name = "gemini"
     is_live = True
 
@@ -79,8 +102,9 @@ class GeminiProvider(LLMProvider):
             from google.genai import types
         except ImportError as e:  # pragma: no cover
             raise LLMUnavailable("google-genai SDK not installed") from e
+        self.attempts = 0
         self._types = types
-        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=int(cfg["timeout_s"] * 1000)))
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=int(cfg["timeout_s"] * 1000), retry_options=types.HttpRetryOptions(attempts=1)))
         self.model = model or cfg["model_id"]
         self.temperature = cfg.get("temperature", 0.1)
         self.max_output_tokens = cfg.get("max_output_tokens", 2048)
@@ -98,6 +122,7 @@ class GeminiProvider(LLMProvider):
         )
         last: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
+            self._reserve_attempt()
             t = time.perf_counter()
             try:
                 r = self.client.models.generate_content(model=self.model, contents=[types.Content(role="user", parts=parts)],
@@ -111,11 +136,11 @@ class GeminiProvider(LLMProvider):
                 last = e
                 msg = str(e).lower()
                 retriable = any(k in msg for k in ("429", "500", "503", "unavailable", "deadline", "timeout", "resource_exhausted"))
-                log.warning("Gemini call failed (attempt %d/%d): %s", attempt, self.max_retries, e)
+                log.warning("Gemini call failed (attempt %d/%d): %s", attempt, self.max_retries, type(e).__name__)
                 if not retriable or attempt == self.max_retries:
                     break
                 time.sleep(min(2 ** attempt, 20))
-        raise LLMError(f"Gemini request failed: {last}")
+        raise LLMError(f"Gemini request failed ({type(last).__name__}). Check model availability and quota.") from None
 
 
 class MockLLM(LLMProvider):
@@ -149,6 +174,7 @@ class MockLLM(LLMProvider):
             return "[Offline extractive mode – no LLM] Leading sentences:\n" + "\n".join(f"- {x[:300]}" for x in sents[:5])
         question = q.group(1)
         qtok = {w for w in re.findall(r"[a-z0-9]+", question.lower()) if len(w) > 2}
+        qtok -= set("what when where which who why how are was were the for and does did from this that with about report document according".split())
         best, best_sid, best_score = "", "", 0.0
         for sid, body in re.findall(r"<source id=\"(S\d+)\"[^>]*>\n(.*?)\n</source>", prompt, re.S):
             for sent in re.split(r"(?<=[.!?])\s+|\n", body):
@@ -156,7 +182,7 @@ class MockLLM(LLMProvider):
                 score = len(qtok & toks) / (len(qtok) or 1)
                 if score > best_score and len(sent) > 20:
                     best, best_sid, best_score = sent.strip(), sid, score
-        if not best:
+        if not best or best_score < 0.5:
             return "The uploaded documents do not contain sufficient information to answer this question reliably."
         return f"[Offline extractive mode – no LLM] Most relevant evidence: \"{best[:500]}\" [{best_sid}]"
 

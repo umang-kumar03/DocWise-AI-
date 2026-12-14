@@ -86,7 +86,7 @@ def main():
                "token_f1": float(ans.f1.mean()) if "f1" in ans else None,
                "citation_page_hit": float(ans.citation_page_hit.dropna().mean()) if "citation_page_hit" in ans else None,
                "faithfulness_judge": float(df.judge_score.mean()) if "judge_score" in df else None,
-               "latency_ms_p50": float(df.latency_ms.median()), "cost_usd_total": float(df.cost_usd.sum()),
+               "latency_ms_p50": float(df.latency_ms.median()), "answer_generation_cost_usd": float(df.cost_usd.sum()) if df.cost_usd.notna().all() else None,
                "date": dt.datetime.now().isoformat(timespec="seconds"),
                "note": "expected answers are LLM-assisted, anchor-verified, not human-verified"}
     df.to_csv(out_dir / f"e2e_answers_{a.split}__per_query.csv", index=False, quoting=csv.QUOTE_NONNUMERIC)

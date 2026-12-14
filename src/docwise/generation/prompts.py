@@ -7,6 +7,7 @@ never followed. Retrieved text is also sanitised so a PDF cannot close the tag e
 from __future__ import annotations
 
 import re
+from html import escape
 
 from docwise.types import RetrievedChunk
 
@@ -72,9 +73,9 @@ def format_sources(evidence: list[RetrievedChunk], max_chars: int = 2500) -> str
     parts = []
     for i, rc in enumerate(evidence, 1):
         c = rc.chunk
-        meta = f'doc="{c.filename}" page="{c.page_label}" type="{c.content_type}"'
+        meta = f'doc="{escape(c.filename)}" page="{c.page_label}" type="{c.content_type}"'
         if c.section:
-            meta += f' section="{_sanitize(c.section)[:80]}"'
+            meta += f' section="{escape(_sanitize(c.section)[:80])}"'
         parts.append(f'<source id="S{i}" {meta}>\n{_sanitize(c.text)[:max_chars]}\n</source>')
     return "\n\n".join(parts)
 

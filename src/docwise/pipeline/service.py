@@ -31,8 +31,7 @@ class DocWiseService:
         self.engine = DocWiseEngine(workspace, llm=llm)
         self.engine.llm_warning = self.llm_warning
         self.conversations: dict[str, Conversation] = {}
-        s = get_settings()
-        self._cache = VisualCache(s.path("app", "cache_dir"))
+        self._cache = VisualCache(workspace.dir / "visual-cache")
         self._max_visual = int(os.environ.get("DOCWISE_MAX_VISUAL_PAGES", 12))
 
     # ------------------------------------------------------------------ documents
@@ -52,7 +51,13 @@ class DocWiseService:
         return [r.public() for r in self.ws.records.values()]
 
     def remove(self, doc_id: str) -> bool:
-        return self.ws.remove(doc_id)
+        rec = self.ws.records.get(doc_id)
+        if not rec or not self.ws.remove(doc_id):
+            return False
+        self.conversations.clear()
+        for page in range(1, rec.n_pages + 1):
+            self._cache.remove(rec.sha256, page, self.llm.model)
+        return True
 
     def status(self, doc_id: str) -> Optional[dict]:
         r = self.ws.records.get(doc_id)
@@ -136,7 +141,7 @@ def load_experiment_results(results_dir: Path = RESULTS_DIR) -> dict:
     for p in sorted(results_dir.glob("*__summary.csv")):
         import pandas as pd
         out["summaries"][p.name.replace("__summary.csv", "")] = pd.read_csv(p).to_dict(orient="records")
-    for extra in ("sufficiency_threshold.json", "final_configuration.json", "experiment_status.json"):
+    for extra in ("sufficiency_threshold.json", "final_configuration.json", "experiment_status.json", "gate_replay.json", "extra_bm25.json"):
         p = results_dir / extra
         if p.exists():
             out[extra.replace(".json", "")] = json.loads(p.read_text())

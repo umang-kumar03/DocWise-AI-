@@ -67,6 +67,7 @@ class Workspace:
         self.root = Path(root) if root else s.path("app", "data_dir")
         self.dir = self.root / self.session_id
         self.persist = persist
+        self.lexical_only = s["retrieval"]["mode"] == "bm25"
         self.embedding_key = embedding_key or s["retrieval"]["embedding_model"]
         ch = s["chunking"]
         self.chunking = chunking or ChunkingConfig(strategy=ch["strategy"], chunk_size=ch["chunk_size_tokens"],
@@ -75,7 +76,7 @@ class Workspace:
         self.records: dict[str, DocRecord] = {}
         self.docs: dict[str, ParsedDocument] = {}
         self.chunks: dict[str, list[Chunk]] = {}
-        self.vectors: dict[str, np.ndarray] = {}
+        self.vectors: dict[str, Optional[np.ndarray]] = {}
         self._lock = threading.RLock()
         self._corpus: Optional[ChunkCorpus] = None
         self.parser = PDFParser.from_settings(s)
@@ -130,8 +131,8 @@ class Workspace:
         try:
             self._process(rec, self.pdf_path(doc_id), progress, visual_analyser)
         except Exception as e:  # noqa: BLE001
-            rec.status, rec.message = "failed", f"{type(e).__name__}: {e}"
-            log.exception("processing failed for %s", rec.filename)
+            rec.status, rec.message = "failed", "Processing failed. Check PDF format and model availability."
+            log.error("processing failed (%s)", type(e).__name__)
             self._save_manifest()
             raise
         return rec
@@ -162,11 +163,11 @@ class Workspace:
             rec.visual_stats = visual_analyser(doc, path)
         t_vis = time.perf_counter()
         p("chunking", 0.7)
-        tc = get_token_counter(self.embedder.model_id)
+        tc = get_token_counter(None if self.lexical_only else self.embedder.model_id)
         chunks = make_chunker(self.chunking, tc).chunk(doc)
         t_chunk = time.perf_counter()
         p("embedding", 0.8)
-        vecs = self.embedder.encode_passages([c.text for c in chunks])
+        vecs = None if self.lexical_only else self.embedder.encode_passages([c.text for c in chunks])
         t_emb = time.perf_counter()
         with self._lock:
             self.docs[rec.doc_id] = doc
@@ -212,6 +213,11 @@ class Workspace:
     def _rebuild(self) -> None:
         ids = [d for d in self.records if self.records[d].status == "indexed" and d in self.chunks]
         chunks = [c for d in ids for c in self.chunks[d]]
+        if self.lexical_only:
+            from docwise.indexing.indexes import BM25Index
+            self._corpus = ChunkCorpus(embedder=self.embedder, chunks=chunks,
+                                       bm25=BM25Index([c.text for c in chunks]))
+            return
         vecs = np.vstack([self.vectors[d] for d in ids]) if ids else np.zeros((0, self.embedder.dim), "float32")
         self._corpus = ChunkCorpus(embedder=self.embedder).build(chunks, vectors=vecs)
 
@@ -231,7 +237,7 @@ class Workspace:
                 continue
             with open(pk, "rb") as f:
                 blob = pickle.load(f)  # only files this application wrote itself
-            if blob.get("embedding") != self.embedding_key:
+            if blob.get("embedding") != self.embedding_key or (blob["vectors"] is None) != self.lexical_only:
                 continue  # stale index from another embedding model – needs re-upload
             self.records[d] = DocRecord(**r)
             self.docs[d], self.chunks[d], self.vectors[d] = blob["doc"], blob["chunks"], blob["vectors"]

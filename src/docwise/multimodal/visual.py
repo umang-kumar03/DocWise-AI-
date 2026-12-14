@@ -35,6 +35,9 @@ class VisualCache:
         p = self._path(sha, page, model)
         return json.loads(p.read_text()) if p.exists() else None
 
+    def remove(self, sha, page, model) -> None:
+        self._path(sha, page, model).unlink(missing_ok=True)
+
     def put(self, sha, page, model, data: dict) -> None:
         self._path(sha, page, model).write_text(json.dumps(data))
 
