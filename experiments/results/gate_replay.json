@@ -1,0 +1,34 @@
+{
+  "dev": [
+    {
+      "threshold": -5.43,
+      "answerable": 256,
+      "unanswerable": 18,
+      "false_refusals": 25,
+      "correct_refusals": 3
+    },
+    {
+      "threshold": -2.96,
+      "answerable": 256,
+      "unanswerable": 18,
+      "false_refusals": 47,
+      "correct_refusals": 9
+    }
+  ],
+  "test": [
+    {
+      "threshold": -5.43,
+      "answerable": 239,
+      "unanswerable": 14,
+      "false_refusals": 26,
+      "correct_refusals": 3
+    },
+    {
+      "threshold": -2.96,
+      "answerable": 239,
+      "unanswerable": 14,
+      "false_refusals": 51,
+      "correct_refusals": 6
+    }
+  ]
+}

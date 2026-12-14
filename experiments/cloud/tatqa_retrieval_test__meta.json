@@ -1,0 +1,25 @@
+{
+  "experiment": "retrieval_methods",
+  "dataset": "tatqa",
+  "split": "test",
+  "n_examples": 300,
+  "seed": 42,
+  "methods": [
+    "bm25"
+  ],
+  "corpus": "per-question candidate set (its own report's sentences/rows)",
+  "wall_s": 0.17280053799998996,
+  "date": "2026-12-14T15:31:35",
+  "versions": {
+    "python": "3.12.14",
+    "torch": "2.15.0+cpu",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "2.2",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 300
+}

@@ -1,0 +1,10 @@
+{
+  "experiment": "calculator_validation",
+  "status": "RUN",
+  "date": "2026-12-14T15:31:50",
+  "what": "Executes GOLD FinQA programs and GOLD TAT-QA arithmetic derivations with DocWise's predefined safe operations and compares with gold answers. Validates the calculator implementation only; it is NOT an end-to-end QA accuracy (operand extraction by the LLM is not involved).",
+  "tolerance": {
+    "FinQA": "rel 0.1%",
+    "TAT-QA": "rel 0.5% (percent-aware)"
+  }
+}

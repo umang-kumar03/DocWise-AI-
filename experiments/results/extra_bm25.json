@@ -1,0 +1,157 @@
+[
+  {
+    "id": 0,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        4,
+        7
+      ]
+    ]
+  },
+  {
+    "id": 1,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        3,
+        5
+      ]
+    ]
+  },
+  {
+    "id": 2,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        5,
+        5
+      ]
+    ]
+  },
+  {
+    "id": 3,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "id": 4,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "id": 5,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        1,
+        2
+      ]
+    ]
+  },
+  {
+    "id": 6,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        1,
+        2
+      ]
+    ]
+  },
+  {
+    "id": 7,
+    "status": "answered",
+    "answer_match": true,
+    "page_hit": true,
+    "cited_pages": [
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "id": 8,
+    "status": "insufficient_evidence",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": []
+  },
+  {
+    "id": 9,
+    "status": "answered",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": [
+      [
+        5,
+        5
+      ]
+    ]
+  },
+  {
+    "id": 10,
+    "status": "insufficient_evidence",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": []
+  },
+  {
+    "id": 11,
+    "status": "answered",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": [
+      [
+        2,
+        2
+      ]
+    ]
+  },
+  {
+    "id": 12,
+    "status": "insufficient_evidence",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": []
+  },
+  {
+    "id": 13,
+    "status": "insufficient_evidence",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": []
+  },
+  {
+    "id": 14,
+    "status": "insufficient_evidence",
+    "answer_match": false,
+    "page_hit": false,
+    "cited_pages": []
+  }
+]
