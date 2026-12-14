@@ -1,8 +1,16 @@
 # Interview preparation — DocWise AI (English + Hinglish)
 
-> Rule for yourself: quote only numbers that are in `docs/evaluation_report.md`. Say "not measured yet" for
+> Rule for yourself: quote numbers with a source in the evaluation or cloud validation report. Say "not measured yet" for
 > anything that needs the live LLM (answer accuracy, faithfulness, ChartQA). Interviewers respect honesty more than
 > big numbers.
+
+## Portfolio update
+
+**CV bullet** — Built a PDF assistant with hybrid retrieval, cross-encoder reranking and page citations. Reproduced BM25 Recall@5 of 80.0% on FinQA and 91.1% on TAT-QA across 300 test queries each, using each question's own candidate evidence. Added automated checks for PDF handling, grounding, session isolation and Gemini request limits.
+
+**Why keep a permissive gate?** Raising the threshold to −2.96 caught three additional unanswerable examples while losing 25 answerable examples on archived QASPER test scores. Relevance is an imperfect proxy for sufficiency. See [the replay](cloud_validation.md).
+
+**Hinglish** — Agar interviewer poochhe ki citation sahi hai ya nahi, pehle source ID aur page check karo. Phir actual passage mein claim, units aur number ka sign verify karo. Sirf matching words se poora claim prove nahi hota. Live Gemini accuracy abhi measure nahi hui hai.
 
 ## 1. Pitches
 

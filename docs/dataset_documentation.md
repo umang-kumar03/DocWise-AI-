@@ -1,5 +1,7 @@
 # Dataset documentation
 
+> **Original project record.** See [cloud validation](cloud_validation.md) for the current test run, extra PDFs, deployment status and remaining limitations.
+
 Nothing here was used to **train** or **fine-tune** a model. Benchmarks and real-world PDFs are used only to
 *evaluate* and to *select/calibrate* configuration values (chunking, retrieval method, sufficiency threshold) on
 **dev** splits; final numbers are reported on held-out **test** splits.

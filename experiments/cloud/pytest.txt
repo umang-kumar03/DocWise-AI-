@@ -1,0 +1,11 @@
+sssssssssssssssss.......sssssssss..........ss........................... [ 92%]
+......                                                                   [100%]
+=========================== short test summary info ============================
+SKIPPED [12] tests/end_to_end/test_workflows.py: pretrained models not cached (set DOCWISE_ALLOW_MODEL_DOWNLOAD=1 to download)
+SKIPPED [3] tests/integration/test_api.py: pretrained models not cached (set DOCWISE_ALLOW_MODEL_DOWNLOAD=1 to download)
+SKIPPED [1] tests/integration/test_gemini_live.py:10: GEMINI_API_KEY not set – live Gemini not tested
+SKIPPED [1] tests/integration/test_gemini_live.py:22: GEMINI_API_KEY not set – live Gemini not tested
+SKIPPED [7] tests/integration/test_pipeline.py: pretrained models not cached (set DOCWISE_ALLOW_MODEL_DOWNLOAD=1 to download)
+SKIPPED [2] tests/integration/test_streamlit_app.py: pretrained models not cached (set DOCWISE_ALLOW_MODEL_DOWNLOAD=1 to download)
+SKIPPED [2] tests/unit/test_models.py: pretrained models not cached (set DOCWISE_ALLOW_MODEL_DOWNLOAD=1 to download)
+50 passed, 28 skipped in 4.66s

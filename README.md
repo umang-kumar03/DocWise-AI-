@@ -1,18 +1,26 @@
 # DocWise AI — General-Purpose Multimodal Document Intelligence using Hybrid RAG
 
-Upload any PDFs — financial reports, research papers, lecture notes, policies, manuals, regulatory reports — and work
+Upload PDFs — financial reports, research papers, lecture notes, policies, manuals, regulatory reports — and work
 with them in one chat: grounded Q&A with page citations, short/detailed/executive/section summaries, multi-PDF
 comparison tables, table extraction, chart analysis (multimodal LLM) and safe numerical calculations. When the
-documents do not support an answer, DocWise says:
+evidence check fails, DocWise responds:
 
 > The uploaded documents do not contain sufficient information to answer this question reliably.
 
 No model is trained or fine-tuned. Pretrained encoders, a cross-encoder and Gemini Flash are used for inference only.
 
+**Validation status** · [Cloud report](docs/cloud_validation.md) · [Test log](experiments/cloud/pytest.txt) · [Offline CI](https://github.com/umang-kumar03/DocWise-AI-/actions) · [Interview guide](docs/interview_preparation.md)
+
+The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. A public Streamlit deployment and live Gemini evaluation remain pending. New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
+
+![Local Streamlit demo showing a quoted answer from a synthetic report](docs/screenshots/cloud_answer.png)
+
+[Supporting evidence](docs/screenshots/cloud_evidence.png) · [Refusal example](docs/screenshots/cloud_refusal.png) · [Evaluation workspace](docs/screenshots/cloud_evaluation.png)
+
 ## Problem
 Long PDFs mix prose, tables and charts. Keyword search misses paraphrases, embeddings miss exact numbers, LLMs alone
 hallucinate figures and citations. DocWise combines lexical + semantic retrieval, reranking, an evidence-sufficiency
-gate, a deterministic calculator and citation verification so that every answer is traceable to a page.
+gate, a deterministic calculator and citation verification to help readers trace claims to their source pages.
 
 ## Features
 - Multi-PDF upload with validation (type, size, page limit, encrypted, corrupted), SHA-256 duplicate detection,
@@ -72,7 +80,19 @@ Unanswerable gate (threshold -5.43 chosen on QASPER dev to keep ≥ 90 % of answ
 Findings worth knowing: raw Recall@5 favours big chunks, so chunking was chosen on budget-matched recall (recursive-256 best at equal context); the cross-encoder helped on long documents (QASPER, real PDFs) but not on FinQA's short candidate lists; BM25 is very strong on the real-world set, whose questions share wording with the text.
 <!-- RESULTS:END -->
 
-## Quick start (local)
+## Verified offline demo on Linux
+
+Use Python 3.12. From the project root run
+
+```bash
+bash scripts/install_cpu.sh
+source .venv/bin/activate
+DOCWISE_RETRIEVAL_MODE=bm25 DOCWISE_RERANK=false DOCWISE_LLM_PROVIDER=mock python -m streamlit run app.py
+```
+
+The [independent check](experiments/results/extra_bm25.json) used 15 AI-authored questions across seven new documents. The extractive demo returned the expected phrase and a citation covering the gold page for 8/8 answerable queries. It correctly refused 5/7 unanswerable queries. This small sample uses literal phrase overlap. See the [additional manifest](data/manifests/additional.csv) for 21 URL-only sources and the [new financial benchmark runs](experiments/cloud/) for component metrics.
+
+## Quick start (local hybrid mode)
 ```bash
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -80,18 +100,27 @@ cp .env.example .env                                      # add GEMINI_API_KEY (
 streamlit run app.py
 ```
 Without `GEMINI_API_KEY` the app runs in a clearly labelled **offline extractive mode**: retrieval, citations,
-refusal gate, tables and calculator work; generated prose answers and chart reading need the key.
+the reranker gate and tables remain available with cached weights. Calculation planning, generated prose and chart interpretation require a live provider.
 
 FastAPI: `uvicorn backend.main:app --port 8000` (docs at `/docs`). Streamlit against the API:
 `DOCWISE_API_URL=http://localhost:8000 streamlit run app.py`.
 
 ## Google Colab
-Upload `DocWise_AI_Complete_Project.zip` to `/content` and open any notebook in `notebooks/`. The first cell unzips
-the project and installs requirements. Notebooks (Hinglish explanations before every code cell):
-`00_Master_Overview` · `01_Data_Collection` · `02_PDF_Processing` · `03_Chunking_Experiments` ·
-`04_Embedding_Experiments` · `05_Retrieval_Experiments` · `06_Reranking_Experiments` ·
-`07_Multimodal_Graph_Table_Understanding` · `08_Numerical_Reasoning` · `09_Benchmark_Evaluation` ·
-`10_Unseen_PDF_Testing` · `11_Final_Application`.
+Upload `DocWise_AI_Final_Verified_Project.zip` to `/content` and open any notebook in `notebooks/`. The first cell unzips
+the project and installs requirements. Each code cell has a Hinglish explanation. Open the notebooks in Colab below.
+
+- [00 Master Overview](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/00_Master_Overview.ipynb)
+- [01 Data Collection](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/01_Data_Collection.ipynb)
+- [02 PDF Processing](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/02_PDF_Processing.ipynb)
+- [03 Chunking Experiments](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/03_Chunking_Experiments.ipynb)
+- [04 Embedding Experiments](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/04_Embedding_Experiments.ipynb)
+- [05 Retrieval Experiments](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/05_Retrieval_Experiments.ipynb)
+- [06 Reranking Experiments](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/06_Reranking_Experiments.ipynb)
+- [07 Multimodal Graph Table Understanding](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/07_Multimodal_Graph_Table_Understanding.ipynb)
+- [08 Numerical Reasoning](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/08_Numerical_Reasoning.ipynb)
+- [09 Benchmark Evaluation](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/09_Benchmark_Evaluation.ipynb)
+- [10 Unseen PDF Testing](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/10_Unseen_PDF_Testing.ipynb)
+- [11 Final Application](https://colab.research.google.com/github/umang-kumar03/DocWise-AI-/blob/main/notebooks/11_Final_Application.ipynb)
 
 ## Reproducing experiments
 ```bash
@@ -139,17 +168,16 @@ ui_mockups/                the three layout options (A chosen)
 ## Privacy and security
 - Document text and, for chart questions, page images are sent to the configured LLM provider (Google Gemini) when
   a key is set. Do not upload confidential documents unless that is acceptable.
-- Document content is treated as untrusted data (wrapped in source tags; instructions inside documents are ignored).
+- Document content is treated as untrusted data (wrapped in source tags; the prompt directs the model to ignore embedded instructions).
 - No API keys in code; `.env` is git-ignored. No `eval`/`exec` on model output.
-- Not production-certified: no authentication, rate limiting or security audit.
+- The API lacks authentication. Gemini attempt budgets are process-local. Keep the API private.
 
 ## Limitations
 See [docs/limitations.md](docs/limitations.md). Most important: no live-LLM experiment was run in the build
 environment, real-world questions are not human-verified, and the gate threshold was calibrated on research papers.
 
 ## Deployment
-Not deployed by the author's assistant. Step-by-step notes for GitHub + Streamlit Community Cloud are in
-[docs/CODEX_HANDOFF.md](docs/CODEX_HANDOFF.md). The optional `Dockerfile` was written but **not built or tested**.
+Deployment is pending. See [cloud setup and usage limits](docs/cloud_validation.md). The optional `Dockerfile` was written but **not built or tested**.
 
 ## Future work
 Live Gemini evaluation (answers, faithfulness, ChartQA, multimodal ablation); human verification of the real-world

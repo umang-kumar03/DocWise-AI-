@@ -1,5 +1,7 @@
 # Test execution report
 
+> **Original project record.** See [cloud validation](cloud_validation.md) for the current test run, extra PDFs, deployment status and remaining limitations.
+
 Generated 2026-12-14 15:13 by `scripts/write_test_report.py` (Python 3.13.18, CPU only, GEMINI_API_KEY NOT set).
 
 **Executed: 71 · Passed: 69 · Failed: 0 · Skipped: 2** (wall time 22 s)

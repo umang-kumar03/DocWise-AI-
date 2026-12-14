@@ -1,5 +1,7 @@
 # Codex handoff — DocWise AI
 
+> **Original project record.** See [cloud validation](cloud_validation.md) for the current test run, extra PDFs, deployment status and remaining limitations.
+
 This file is for the engineer/agent (Codex) who will put the project on GitHub and deploy it.
 **Claude did not push anything and did not deploy anything.**
 

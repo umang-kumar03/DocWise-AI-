@@ -1,5 +1,7 @@
 # Limitations (read before quoting any number)
 
+> **Original project record.** See [cloud validation](cloud_validation.md) for the current test run, extra PDFs, deployment status and remaining limitations.
+
 ## Evaluation
 - **No live-LLM results.** No `GEMINI_API_KEY` was available in the build environment. Everything that needs the LLM
   is NOT RUN: end-to-end answer quality (EM/F1 on generated answers), faithfulness, citation accuracy of generated
@@ -35,5 +37,5 @@
   key is set.
 - Reranking and BGE embeddings are CPU-heavy; large PDFs (hundreds of pages) take minutes to index on CPU.
 - Conversation memory is in-process (lost on restart).
-- Model id `gemini-3.6-flash` was taken from Google's model list on 2026-12-14; model names change — configure via
+- Imported model id `gemini-3.6-flash` remains unverified; model names change — configure via
   `DOCWISE_LLM_MODEL`. Price fields in `config/model_config.yaml` must be updated before trusting cost estimates.
