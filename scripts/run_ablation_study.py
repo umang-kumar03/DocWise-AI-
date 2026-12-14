@@ -31,7 +31,8 @@ RES = ROOT / "experiments" / "results"
 
 
 def run(variant: str, qs, llm, pdf_dir: Path, **engine_overrides):
-    svc = DocWiseService(Workspace(root=tempfile.mkdtemp(), persist=False), llm=llm)
+    workspace = tempfile.TemporaryDirectory()
+    svc = DocWiseService(Workspace(root=workspace.name, persist=False), llm=llm)
     for k, v in engine_overrides.items():
         if k == "use_reranker":
             svc.engine.use_reranker = v
@@ -41,14 +42,18 @@ def run(variant: str, qs, llm, pdf_dir: Path, **engine_overrides):
     for d in sorted({x for q in qs for x in q["doc_id"].split(",")}):
         p = pdf_dir / f"{d}.pdf"
         p = p if p.exists() else ROOT / "data" / "sample_documents" / f"{d}.pdf"
-        ids[d] = svc.upload(p.read_bytes(), p.name)["doc_id"]
+        if variant == "text_only":
+            # Exclude image-derived descriptions from the index as well as the answer prompt.
+            ids[d] = svc.ws.add_pdf(p.read_bytes(), p.name, visual_analyser=None).doc_id
+        else:
+            ids[d] = svc.upload(p.read_bytes(), p.name)["doc_id"]
     rows = []
     for q in qs:
         out = svc.ask(q["question"], [ids[d] for d in q["doc_id"].split(",")], conv_id=f"{variant}_{q['question_id']}")
         rows.append({"variant": variant, "question_id": q["question_id"], "status": out["status"],
                      "f1": M.token_f1(out["answer"], q["expected_answer"]) if q["expected_answer"] else None,
                      "numeric": float(M.numeric_match(out["answer"], q["expected_answer"])) if M.to_float(q["expected_answer"]) is not None else None,
-                     "images": out["usage"].get("images", 0), "latency_ms": sum(out["timings_ms"].values()),
+                     "images": out["usage"].get("images", 0), "latency_ms": out["timings_ms"].get("total"),
                      "input_tokens": out["usage"].get("input_tokens", 0)})
     return rows
 
@@ -77,7 +82,7 @@ def main():
     df.to_csv(RES / f"{name}__per_query.csv", index=False)
     summ = df.groupby("variant")[["f1", "numeric", "latency_ms", "input_tokens", "images"]].mean().reset_index()
     summ.to_csv(RES / f"{name}__summary.csv", index=False)
-    (RES / f"{name}__meta.json").write_text(json.dumps({"status": "RUN", "n_questions": len(qs), "model": llm.model,
+    (RES / f"{name}__meta.json").write_text(json.dumps({"status": "PARTIAL" if (df.status == "error").any() else "RUN", "n_questions": len(qs), "model": llm.model,
                                                          "date": dt.datetime.now().isoformat(timespec="seconds")}, indent=2))
     print(summ)
 

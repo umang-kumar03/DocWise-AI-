@@ -19,14 +19,17 @@ def test_gemini_text_and_image(pdfs):
     assert "2025" in r.text
 
 
-def test_live_end_to_end_growth(isolated_settings, pdfs, monkeypatch):
+def test_live_end_to_end_growth(tmp_path, pdfs, monkeypatch):
+    monkeypatch.setenv("DOCWISE_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("DOCWISE_LLM_PROVIDER", "gemini")
     from docwise.config import reset_settings_cache
     from docwise.pipeline.service import DocWiseService
     from docwise.storage.workspace import Workspace
 
     reset_settings_cache()
-    svc = DocWiseService(Workspace("live0001"))
+    from docwise.generation.llm import GeminiProvider
+    svc = DocWiseService(Workspace("live0001"), llm=GeminiProvider())
+    assert svc.llm.is_live
     svc.upload(pdfs["annual_report"].read_bytes(), "r.pdf")
     out = svc.ask("What is the total revenue growth from 2022 to 2025?")
     assert out["calculation"] and abs(out["calculation"]["result"] - 140) < 1e-6

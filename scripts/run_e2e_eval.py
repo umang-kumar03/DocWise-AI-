@@ -51,7 +51,17 @@ def main():
         out_dir = RES
     qs = [json.loads(l) for l in open(QFILE)]
     qs = [q for q in qs if q["split"] == a.split][: a.limit]
-    svc = DocWiseService(Workspace(root=tempfile.mkdtemp(), persist=False), llm=llm)
+    if not qs:
+        sys.exit("No questions selected")
+    if a.limit and not a.mock:
+        out_dir = Path(tempfile.mkdtemp(prefix="docwise-smoke-"))
+    # Size this isolated evaluation workspace to avoid applying the browser upload count to an entire split.
+    from docwise.config import get_settings
+    doc_count = len({x for q in qs for x in q["doc_id"].split(",")})
+    app = get_settings()["app"]
+    app["max_files_per_session"] = max(doc_count, app["max_files_per_session"])
+    workspace = tempfile.TemporaryDirectory()
+    svc = DocWiseService(Workspace(root=workspace.name, persist=False), llm=llm)
     ids = {}
     for d in sorted({x for q in qs for x in q["doc_id"].split(",")}):
         p = Path(a.pdf_dir) / f"{d}.pdf"
@@ -73,15 +83,16 @@ def main():
             row.update(em=M.exact_match(out["answer"], q["expected_answer"]), f1=M.token_f1(out["answer"], q["expected_answer"]),
                        numeric=float(M.numeric_match(out["answer"], q["expected_answer"])) if M.to_float(q["expected_answer"]) is not None else None,
                        citation_page_hit=float(bool(pages & set(q["supporting_pages"]))) if q["supporting_pages"] else None)
-        if a.judge and not refused and llm.is_live:
+        if a.judge and out["status"] == "answered" and llm.is_live:
             from docwise.evaluation.judge import judge_faithfulness
             row.update({f"judge_{k}": v for k, v in judge_faithfulness(llm, out["answer"], [e["text"] for e in out["evidence"]]).items()})
         rows.append(row)
         print(q["question_id"], out["status"], f"{lat:.0f} ms")
     df = pd.DataFrame(rows)
     ans, un = df[df.answerable], df[~df.answerable]
-    summary = {"split": a.split, "n": len(df), "llm": f"{llm.name}:{llm.model}", "mock": a.mock,
-               "answered_rate_on_answerable": float((~ans.refused).mean()) if len(ans) else None,
+    summary = {"status": "PARTIAL" if (df.status == "error").any() or a.limit else "RUN",
+               "errors": int((df.status == "error").sum()), "split": a.split, "n": len(df), "llm": f"{llm.name}:{llm.model}", "mock": a.mock,
+               "answered_rate_on_answerable": float((ans.status == "answered").mean()) if len(ans) else None,
                "refusal_rate_on_unanswerable": float(un.refused.mean()) if len(un) else None,
                "token_f1": float(ans.f1.mean()) if "f1" in ans else None,
                "citation_page_hit": float(ans.citation_page_hit.dropna().mean()) if "citation_page_hit" in ans else None,

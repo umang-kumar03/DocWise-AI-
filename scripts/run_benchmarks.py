@@ -290,7 +290,7 @@ def chartqa(args):
                      "in_tok": getattr(resp, "input_tokens", 0), "out_tok": getattr(resp, "output_tokens", 0), "error": err})
     out = pd.DataFrame(rows)
     out.to_csv(RES / f"chartqa_{args.split}__per_query.csv", index=False)
-    meta.update(status="RUN", n=len(out), model=llm.model, relaxed_accuracy=float(out.relaxed_acc.mean()),
+    meta.update(status="PARTIAL" if out.error.ne("").any() else "RUN", errors=int(out.error.ne("").sum()), n=len(out), model=llm.model, relaxed_accuracy=float(out.relaxed_acc.mean()),
                 relaxed_accuracy_human=float(out[out.human == 1].relaxed_acc.mean()),
                 relaxed_accuracy_augmented=float(out[out.human == 0].relaxed_acc.mean()), seed=args.seed)
     (RES / f"chartqa_{args.split}__meta.json").write_text(json.dumps(meta, indent=2))
