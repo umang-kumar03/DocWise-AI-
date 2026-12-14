@@ -1,0 +1,41 @@
+name: Pretrained model validation
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOCWISE_ALLOW_MODEL_DOWNLOAD: '1'
+      OMP_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
+      DOCWISE_LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - id: install
+        run: bash scripts/install_cpu.sh
+      - name: Run all non-live tests with real retrievers
+        run: .venv/bin/python -m pytest -q -m 'not live' --tb=short
+      - name: Execute embedding, retrieval and reranking notebooks
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          source .venv/bin/activate
+          python -m ipykernel install --user --name docwise-ci
+          mkdir -p "$RUNNER_TEMP/executed"
+          failed=0
+          for notebook in notebooks/0[456]_*.ipynb; do
+            python -m nbconvert --to notebook --execute --ExecutePreprocessor.kernel_name=docwise-ci --ExecutePreprocessor.timeout=600 --output-dir="$RUNNER_TEMP/executed" "$notebook" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.install.outcome == 'success'
+        with:
+          name: executed-model-notebooks
+          path: ${{ runner.temp }}/executed/*.ipynb
+          if-no-files-found: error
+          retention-days: 7
