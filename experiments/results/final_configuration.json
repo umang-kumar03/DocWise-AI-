@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-14T15:07:29",
+  "generated": "2026-12-14T15:43:03",
   "chunking": {
     "strategy": "recursive",
     "chunk_size_tokens": 256,
@@ -51,8 +51,8 @@
       "max_output_tokens": 2048,
       "max_retries": 3,
       "timeout_s": 90,
-      "price_input_per_m": 0.3,
-      "price_output_per_m": 2.5
+      "price_input_per_m": null,
+      "price_output_per_m": null
     }
   },
   "selection_rule": "chunking: best dev budget-matched recall (r@1000w); retrieval method: best dev Recall@5/MRR across QASPER, FinQA, TAT-QA and real-world dev; within ~0.01 prefer the cheaper option (MiniLM over BGE, no reranker over reranker); test splits used only for reporting",
