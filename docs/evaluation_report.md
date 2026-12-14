@@ -1,3 +1,5 @@
+> This earlier record predates the [live pilot and model validation](live_validation.md).
+
 # Evaluation report
 
 > **Original project record.** See [cloud validation](cloud_validation.md) for the current test run, extra PDFs, deployment status and remaining limitations.

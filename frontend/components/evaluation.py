@@ -35,7 +35,20 @@ def compact(results: dict) -> None:
 
 def full(results: dict) -> None:
     st.subheader("Model Performance & Evaluation")
-    st.caption("Every number below is read from experiments/results/*.csv|json produced by scripts/run_benchmarks.py.")
+    live = results.get("limited_live")
+    if live:
+        st.markdown("**Live pilot · Gemini 3.1 Flash-Lite + BM25**")
+        st.caption("The pilot used keyword retrieval and optional page images. Errors are excluded from scores. "
+                   "A page hit means the reference page fell within a cited range.")
+        records = []
+        for key, name in (("extra_", "Additional PDFs"), ("rw_", "Original test subset")):
+            x = live[key]
+            records.append({"Set": name, "Attempted": x["attempted"], "Errors": x["errors"],
+                            "Page hits / answered positives": f"{x['page_hits']}/{x['answered_positives']}",
+                            "Correct refusals / negatives": f"{x['correct_refusals']}/{x['unanswerable_completed']}",
+                            "Token F1": x["token_f1_all_completed_positives"]})
+        st.dataframe(pd.DataFrame(records).round(3), hide_index=True, width="stretch")
+    st.caption("The following archived results and experiment statuses describe the original configuration.")
     replay = results.get("gate_replay", {}).get("test")
     if replay:
         st.markdown("**QASPER refusal trade-off**")

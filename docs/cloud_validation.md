@@ -1,3 +1,5 @@
+> This earlier record predates the [live pilot and model validation](live_validation.md).
+
 # DocWise AI validation · 14 December 2026
 
 The [public repository](https://github.com/umang-kumar03/DocWise-AI-) preserves the supplied project at commit 0329aea. The original [evaluation tables](evaluation_report.md) include experiments run before this cloud session. The [new outputs](../experiments/cloud/) are separate. No Gemini calls were made. There is no verified public Streamlit deployment.

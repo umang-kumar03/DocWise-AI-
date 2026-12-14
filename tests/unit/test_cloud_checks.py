@@ -45,3 +45,18 @@ def test_small_keyword_index(texts):
     assert index.search("scholarship", 2)[0][0] == 0
     assert not index.search("carrots", 2)
     assert not index.search("scholarship", 2, np.zeros(len(texts), dtype=bool))
+
+
+def test_pilot_keeps_errors_separate_and_pairs_only_sent_images():
+    from scripts.summarize_limited_eval import report
+    base = dict(arm="adaptive", answerable=True, status="answered", images=1, page_hit=True, f1=0.5)
+    rows = [
+        dict(base, question_id="rw_1"), dict(base, question_id="rw_1", arm="text", images=0),
+        dict(base, question_id="rw_2", images=0), dict(base, question_id="rw_2", arm="text", images=0),
+        dict(base, question_id="rw_3", status="error", answerable=False),
+        dict(base, question_id="rw_4", status="insufficient_evidence", images=0, f1=0, page_hit=False),
+    ]
+    out = report(rows)
+    assert out["actual_image_pairs"]["n"] == 1
+    assert out["rw_"]["errors"] == 1 and out["rw_"]["unanswerable_completed"] == 0
+    assert out["rw_"]["false_refusals"] == 1 and out["rw_"]["page_hits"] == 2

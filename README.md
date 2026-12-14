@@ -9,9 +9,9 @@ evidence check fails, DocWise responds:
 
 No model is trained or fine-tuned. Pretrained encoders, a cross-encoder and Gemini Flash are used for inference only.
 
-**Validation status** · [Cloud report](docs/cloud_validation.md) · [Test log](experiments/cloud/pytest.txt) · [Offline CI](https://github.com/umang-kumar03/DocWise-AI-/actions) · [Interview guide](docs/interview_preparation.md)
+**Validation status** · [Live validation](docs/live_validation.md) · [Offline test log](experiments/cloud/pytest_offline.txt) · [Offline CI](https://github.com/umang-kumar03/DocWise-AI-/actions) · [Interview guide](docs/interview_preparation.md)
 
-The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. A public Streamlit deployment and live Gemini evaluation remain pending. New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
+The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. Gemini 3.1 Flash-Lite passed text and image checks. A limited BM25 pilot completed 34 of 37 primary cases. Public Streamlit deployment remains pending. New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
 
 ![Local Streamlit demo showing a quoted answer from a synthetic report](docs/screenshots/cloud_answer.png)
 
@@ -75,7 +75,7 @@ Safe calculator executing gold programs: FinQA dev 97.5% (n=881); FinQA test 98.
 
 Unanswerable gate (threshold -5.43 chosen on QASPER dev to keep ≥ 90 % of answerable questions): QASPER test keeps 89.1% of answerable and refuses 3/14 unanswerable (AUC 0.65) — a weak signal on research-paper questions; see the report for real-world sets.
 
-**Not run (needs `GEMINI_API_KEY`):** generated-answer accuracy, faithfulness, citation accuracy of generated answers, ChartQA, multimodal ablation, token cost. Commands: `experiments/results/experiment_status.json`.
+**Pending for the full hybrid configuration** — generated-answer accuracy, faithfulness, citation accuracy of generated answers, ChartQA, multimodal ablation, token cost. Commands: `experiments/results/experiment_status.json`.
 
 Findings worth knowing: raw Recall@5 favours big chunks, so chunking was chosen on budget-matched recall (recursive-256 best at equal context); the cross-encoder helped on long documents (QASPER, real PDFs) but not on FinQA's short candidate lists; BM25 is very strong on the real-world set, whose questions share wording with the text.
 <!-- RESULTS:END -->

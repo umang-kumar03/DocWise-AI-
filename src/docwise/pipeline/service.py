@@ -141,7 +141,7 @@ def load_experiment_results(results_dir: Path = RESULTS_DIR) -> dict:
     for p in sorted(results_dir.glob("*__summary.csv")):
         import pandas as pd
         out["summaries"][p.name.replace("__summary.csv", "")] = pd.read_csv(p).to_dict(orient="records")
-    for extra in ("sufficiency_threshold.json", "final_configuration.json", "experiment_status.json", "gate_replay.json", "extra_bm25.json"):
+    for extra in ("sufficiency_threshold.json", "final_configuration.json", "experiment_status.json", "gate_replay.json", "extra_bm25.json", "limited_live.json"):
         p = results_dir / extra
         if p.exists():
             out[extra.replace(".json", "")] = json.loads(p.read_text())

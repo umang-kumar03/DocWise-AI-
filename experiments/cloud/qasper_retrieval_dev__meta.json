@@ -1,0 +1,27 @@
+{
+  "experiment": "retrieval_methods",
+  "dataset": "QASPER v0.3",
+  "split": "dev",
+  "n_papers": 80,
+  "seed": 42,
+  "chunking": "recursive-256",
+  "methods": [
+    "bm25"
+  ],
+  "rerank_top_n": 20,
+  "k_candidates": 30,
+  "rrf_k": 60,
+  "date": "2026-12-14T16:01:22",
+  "versions": {
+    "python": "3.12.14",
+    "torch": "2.15.0+cpu",
+    "transformers": "5.27.1",
+    "sentence_transformers": "6.3.0",
+    "faiss": "1.16.1",
+    "pymupdf": "1.26.7",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu_only": true
+  },
+  "status": "RUN",
+  "n_rows": 251
+}

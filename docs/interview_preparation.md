@@ -1,3 +1,5 @@
+> This earlier record predates the [live pilot and model validation](live_validation.md).
+
 # Interview preparation — DocWise AI (English + Hinglish)
 
 > Rule for yourself: quote numbers with a source in the evaluation or cloud validation report. Say "not measured yet" for
