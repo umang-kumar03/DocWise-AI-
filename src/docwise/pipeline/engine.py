@@ -68,7 +68,7 @@ class Conversation:
 
 
 class DocWiseEngine:
-    grounding_revision = 7
+    grounding_revision = 8
 
     def __init__(self, workspace: Workspace, llm: Optional[LLMProvider] = None, use_reranker: Optional[bool] = None):
         self.ws = workspace

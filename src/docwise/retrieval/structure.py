@@ -347,6 +347,8 @@ def extract(ws, selected, q):
     candidates = [headers(t) for page in doc.pages for t in page.tables if len(t.header) > 1 and t.rows]
 
     context = {page.page: " ".join(b["text"] for b in page.blocks if b.get("is_heading")) for page in doc.pages}
+    # The first lines carry stronger title evidence than a reference in a note.
+    titles = {page.page: {key(line) for line in page.text.splitlines()[:10]} for page in doc.pages} if title else {}
     terms = dimension_terms(q)
 
     def score(t):
@@ -362,7 +364,13 @@ def extract(ws, selected, q):
         year_hits = sum(y in t.header for y in years)
         strength = 0
         if title:
+            strength += 6 * int(key(title[0]) in titles.get(t.page, set()))
             strength += 4 * int(key(title[0]) in key(heading))
+            if key(t.caption) == key(title[0]):
+                strength += 3
+            # Penalize parse artifacts where numeric data displaced the header.
+            if any(h in {"$", "€", "£", "₹"} for h in t.header):
+                strength -= 4
             strength += 3 * int(bool(t.units)) + 2 * int(any(re.fullmatch(YEAR, h) for h in t.header))
             strength += min(3, len(t.rows) // 5)
             if re.search(r"see |refer to|index of|contents", t.caption, re.I):
@@ -374,7 +382,12 @@ def extract(ws, selected, q):
         any(positions(t, [label])[0] is not None and all(y in t.header for y in years) for t in candidates)
         for label in parts
     )
-    if not covered and (title or years) and (not ranked or max(s for s, _ in ranked) < 10 * max(1, len(parts)) + len(years)):
+    if (title and hasattr(ws, "pdf_path")) or (
+        not covered
+        and years
+        and not title
+        and (not ranked or max(s for s, _ in ranked) < 10 * max(1, len(parts)) + len(years))
+    ):
         a.retrieval_debug["retry"] = "coordinate_rows"
         ranked.extend((score(t), t) for t in annual(ws, d))
     if not any(s for s, _ in ranked) and len(terms) >= 2:

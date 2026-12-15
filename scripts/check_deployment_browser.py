@@ -105,7 +105,7 @@ def verify(page, url):
                     frame.get_by_text(MARKER, exact=False).first.wait_for(state="visible", timeout=5000)
                     if urlsplit(page.url).hostname == host:
                         about = frame.get_by_text(MARKER, exact=False).first.inner_text()
-                        print("::notice::DocWise rendered Grounding revision 7")
+                        print("::notice::DocWise rendered Grounding revision 8")
                         for flag in ("local-service", "fastapi", "offline mode", "· live ·"):
                             if flag in about:
                                 print(f"::notice::Runtime flag {flag}")

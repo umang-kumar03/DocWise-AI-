@@ -156,3 +156,32 @@ def test_two_figures_need_two_images(svc):
     assert svc.llm.calls[-1]["n_images"] == 2 and len(a["citations"]) == 2
     b = svc.chat("Compare figures 1 and 8", conv_id="second")
     assert b["status"] == "insufficient_evidence" and len(svc.llm.calls) == 1
+
+
+def test_coordinates_compete_with_plausible_statement_references(monkeypatch):
+    import docwise.retrieval.structure as structure
+
+    caption = "Statements of Operations"
+    pages = []
+    for p in (1, 2):
+        reference = TableData(
+            str(p), p, ["Metric", "2026", "2025"], [["Other", "9", "2"]], caption="Note discussing " + caption
+        )
+        pages.append(PageContent(p, "Reference", tables=[reference]))
+    pages.append(PageContent(3, caption + "\nSales and costs"))
+    table = TableData("d:annual:3", 3, ["Metric", "2026", "2025"], [["Sales", "90", "20"]], caption=caption, units="EUR")
+    ws = SimpleNamespace(docs={"d": SimpleNamespace(filename="audit.pdf", pages=pages)}, pdf_path=lambda d: None)
+    monkeypatch.setattr(structure, "annual", lambda ws, d: [table])
+    a = extract(ws, {"d"}, "Extract the entire income statement")
+    assert a.citations[0].page_start == 3 and a.retrieval_debug["partial"]
+
+
+def test_different_equal_statements_need_scope():
+    caption = "Statement of Financial Position"
+    pages = [
+        PageContent(i, caption, tables=[TableData(str(i), i, ["Item", "Prior"], [["Cash", str(i)]], caption=caption)])
+        for i in (1, 2)
+    ]
+    ws = SimpleNamespace(docs={"d": SimpleNamespace(filename="ambiguous.pdf", pages=pages)})
+    a = extract(ws, {"d"}, "Show the complete statement of financial position")
+    assert a.retrieval_debug["decision"] == "ambiguous_table" and not a.citations
