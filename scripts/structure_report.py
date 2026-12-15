@@ -48,7 +48,12 @@ for rev in ["before", "after"]:
         assert (r["doc"], r["kind"]) == (q["doc"], q["kind"])
         r["positive"] = q["page"] > 0
     df = pd.DataFrame(rows)
-    for split, group in df.groupby("split"):
+    fresh = df[(df.split == "test") & ~df.doc.isin(["1512.03385", "fw9"])]
+    for split, group in [
+        *df.groupby("split"),
+        ("without_prior", fresh),
+        ("public_only_without_prior", fresh[fresh.domain != "synthetic"]),
+    ]:
         for key in ["split", "domain", "kind", "doc"]:
             for value, g in group.groupby(key):
                 results.append(dict(revision=rev, split=split, group=key, value=value, **summarize(g)))
