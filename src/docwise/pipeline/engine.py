@@ -32,6 +32,7 @@ from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, cal
 from docwise.reranking.cross_encoder import get_reranker
 from docwise.retrieval.context import comparison_excerpts, enrich, merge, quoted_span, reformulate
 from docwise.retrieval.retriever import HybridRetriever
+from docwise.retrieval.structure import extract, wants_table, SECTION, validate_markdown
 from docwise.retrieval.statements import intent, lookup
 from docwise.storage.workspace import Workspace
 from docwise.types import Answer, RetrievedChunk
@@ -64,7 +65,7 @@ class Conversation:
 
 
 class DocWiseEngine:
-    grounding_revision = 5
+    grounding_revision = 6
 
     def __init__(self, workspace: Workspace, llm: Optional[LLMProvider] = None, use_reranker: Optional[bool] = None):
         self.ws = workspace
@@ -98,7 +99,8 @@ class DocWiseEngine:
                          final_k=k * 3 if content_types else k, rerank=self.use_reranker,
                          rerank_top_n=self.cfg["rerank_top_n"], doc_ids=doc_ids)
         if content_types:
-            res = [x for x in res if x.chunk.content_type in content_types or self._is_visual_page(x)][:k]
+            res = [x for x in res if x.chunk.content_type in content_types or
+                   ("visual" in content_types and self._is_visual_page(x))][:k]
         dbg = {"mode": self.cfg["mode"], "embedding": self.ws.embedding_key, "rerank": self.use_reranker,
                "timings_ms": r.last_timings, "candidates": [x.debug() for x in res]}
         return res, dbg
@@ -145,6 +147,11 @@ class DocWiseEngine:
 
     def _calculation(self, question: str, evidence: list[RetrievedChunk]) -> tuple[Optional[dict], list[str]]:
         spec = intent(question)
+        # A request for an explicitly labelled total is a lookup. A sum
+        # across operands still needs a plan.
+        if (re.search(r"\btotal\b",question,re.I) and not CALC_HINT.search(re.sub(r"\btotal\b","",question,flags=re.I))
+                and not re.search(r"\b(?:combined|plus|and|across|together|add|calculate)\b",question,re.I)):
+            return None, []
         if not CALC_HINT.search(question) or not self.llm.is_live or (spec and len(spec[1])==1 and not re.search(r"ratio|margin|sum|average",question,re.I)):
             return None, []
         try:
@@ -195,11 +202,18 @@ class DocWiseEngine:
         return imgs, refs
 
     def _finish(self, ans: Answer, text: str, evidence: list[RetrievedChunk]) -> Answer:
+        if self.llm.is_live and "|" in text:
+            cells_ok = validate_markdown(text, evidence, self.ws.docs)
+            if cells_ok is False:
+                ans.status, ans.citations = "insufficient_evidence", []
+                ans.answer = "The generated table could not be aligned with the cited rows and columns."
+                ans.retrieval_debug.update(decision="citation_verification_failure",verification_failure="table_cell")
+                return ans
         text = bind_formula(text, ans.calculation, evidence)
         rep = verify_citations(text, evidence, ans.calculation)
         strict = (self.llm.is_live or ans.retrieval_debug.get("statement_row")) and ans.task in ("qa","graph")
         if strict and (rep.invalid_ids or rep.uncited_sentences or
-                       any(row["missing_numbers"] or row["context_conflict"] for row in rep.sentence_support)):
+                       any(row["missing_numbers"] or row["context_conflict"] or (not row["support"] and not row["verified_results"]) for row in rep.sentence_support)):
             subset=supported_subset(text,evidence,ans.calculation)
             if subset and subset.strip()!=text.strip():
                 ans.retrieval_debug["partial"]=True
@@ -219,7 +233,7 @@ class DocWiseEngine:
         elif not rep.valid_ids or (strict and (
                 rep.invalid_ids or not rep.sentence_support or rep.uncited_numbers or
                 re.sub(r"\[S\d+\]", "", text).rstrip(" *\n").endswith(":") or
-                any(row["missing_numbers"] or row["context_conflict"] for row in rep.sentence_support))):
+                any(row["missing_numbers"] or row["context_conflict"] or (not row["support"] and not row["verified_results"]) for row in rep.sentence_support))):
             ans.retrieval_debug["decision"] = "citation_verification_failure"
             numerical=rep.uncited_numbers or any(row["missing_numbers"] for row in rep.sentence_support)
             ans.retrieval_debug["verification_failure"]="numerical" if numerical else "citation"
@@ -263,6 +277,14 @@ class DocWiseEngine:
             ans.retrieval_debug["rewritten_query"] = query
         spec = intent(query) if task == "qa" and not content_types else None
         try:
+            if task=="qa" and not content_types:
+                structured=extract(self.ws, selected, query)
+                if structured:
+                    structured.timings_ms["total"]=round((time.perf_counter()-t0)*1000,1)
+                    if conversation is not None and structured.status=="answered":
+                        conversation.add("user",query)
+                        conversation.add("assistant",structured.answer[:1000])
+                    return structured
             direct = lookup(self.ws, doc_ids, spec) if spec else None
             if direct:
                 row, answer, ans.calculation = direct
@@ -275,6 +297,18 @@ class DocWiseEngine:
                     conversation.add("assistant", ans.answer)
                 return ans
             evidence, dbg = self.retrieve(query, doc_ids, content_types=content_types)
+            parts=[p.strip() for p in re.split(r"(?<=\?)\s+|;\s+",query) if len(p.split())>=3][:4]
+            if len(parts)>1 and task=="qa":
+                groups=[]
+                dbg["subqueries"]=[]
+                for part in parts:
+                    hits, trace=self.retrieve(part,doc_ids,final_k=3)
+                    sufficient=self.sufficient(hits)[0]
+                    dbg["subqueries"].append(dict(query=part, sufficient=sufficient, candidates=trace.get("candidates",[])))
+                    if sufficient:
+                        groups.append(hits)
+                prioritized=[group[i] for i in range(3) for group in groups if len(group)>i]
+                evidence=merge(prioritized,evidence,self.cfg["final_top_k"]+len(parts))
             dbg["query"] = query
             dbg["initial_sufficient"] = self.sufficient(evidence)[0]
             if not dbg["initial_sufficient"] or (spec and not all(
@@ -321,13 +355,17 @@ class DocWiseEngine:
                 conversation.add("user",question)
                 conversation.add("assistant",ans.answer)
             return ans
-        calc, cw = self._calculation(query, evidence)
+        calc, cw = self._calculation(query, evidence) if task!="graph" else (None,[])
         ans.warnings += cw
         ans.calculation = calc
         imgs, refs = self._page_images(evidence) if self.llm.is_live else ([], [])
         ans.retrieval_debug["page_images_sent"] = refs
-        if task=="graph" and not refs and not any(e.chunk.content_type=="table" or
-                e.chunk.metadata.get("described") or e.chunk.content_type=="text" for e in evidence):
+        if task=="graph" and refs:
+            # A live graph citation must resolve to a page actually rendered.
+            evidence=[e for e in evidence if any(f"{e.chunk.doc_id}:{p}" in refs for p in range(e.chunk.page_start,e.chunk.page_end+1))]
+            ans.evidence=evidence
+        if task=="graph" and not refs and (self.llm.is_live or not any(e.chunk.content_type=="table" or
+                e.chunk.metadata.get("described") or e.chunk.content_type=="text" for e in evidence)):
             ans.status="insufficient_evidence"
             ans.answer="The chart image could not be read. Please provide a clearer image or a table."
             ans.retrieval_debug["decision"]="extraction_failure"
@@ -344,6 +382,12 @@ class DocWiseEngine:
                      "images": r.images_sent, "est_cost_usd": self.llm.estimate_cost(r)}
         ans.retrieval_debug["generation"] = r.model
         self._finish(ans, r.text, evidence)
+        if ans.status=="answered" and dbg.get("subqueries"):
+            cited={c.chunk_id for c in ans.citations}
+            missing=[p["query"] for p in dbg["subqueries"] if not p["sufficient"] or not any(c["chunk_id"] in cited for c in p["candidates"])]
+            if missing:
+                ans.retrieval_debug.update(partial=True,uncovered=missing,decision="partial")
+                ans.warnings.append("Missing separate citation coverage for " + " ".join(missing))
         if self.llm.is_live and task=="qa" and ans.status=="insufficient_evidence":
             self._recover(ans, query, doc_ids, content_types)
         ans.timings_ms = {"retrieval": round((t_ret - t0) * 1000, 1), **{k: round(v, 1) for k, v in dbg.get("timings_ms", {}).items()},
@@ -535,6 +579,8 @@ class DocWiseEngine:
     # ------------------------------------------------------------------ routing
     def route(self, message: str) -> str:
         m = message.lower()
+        if SECTION.match(message) or (wants_table(message) and not re.fullmatch(r"(?:show|list|extract) (?:all )?tables?[.?!]?",m)):
+            return "qa"
         if re.search(r"\b(summar(y|ise|ize)|key (points|findings)|overview|tl;?dr)\b", m):
             return "summarize"
         if re.search(r"\b(compare|comparison|difference between|differences|versus|vs\.?)\b", m) and len(self.ws.indexed_doc_ids()) > 1:

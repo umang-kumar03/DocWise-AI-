@@ -43,6 +43,11 @@ def exercise(frame):
         frame.locator('[data-testid="stChatMessage"]').first.wait_for(timeout=15000)
         stage = "clarification response"
         frame.get_by_text("Which subject and document should I use?", exact=True).first.wait_for(timeout=25000)
+        stage = "structured projection"
+        box.fill("Show a table of Paper and Glass for 2023 and 2022")
+        frame.locator('[data-testid="stChatInputSubmitButton"]').click(timeout=10000)
+        frame.get_by_text("Copied 4 cells from the source.", exact=False).first.wait_for(timeout=25000)
+        print("::notice::Reordered two rows by two years through the structured engine")
         stage = "table extraction"
         frame.get_by_role("button", name="Extract Table", exact=True).click()
         frame.get_by_text("Found 1 relevant table(s).", exact=True).first.wait_for(timeout=25000)
@@ -93,7 +98,7 @@ def verify(page, url):
                         frame.get_by_text("About Project", exact=True).first.click(timeout=2500)
                     frame.get_by_text(MARKER, exact=False).first.wait_for(state="visible", timeout=5000)
                     if urlsplit(page.url).hostname == host:
-                        print("::notice::DocWise rendered Grounding revision 5")
+                        print("::notice::DocWise rendered Grounding revision 6")
                         return exercise(frame)
                 for label, pattern in [
                     ("sign-in", r"sign in|log in|continue with github"),

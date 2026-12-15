@@ -173,10 +173,11 @@ class Answer:
     usage: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     task: str = "qa"
+    tables: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
-            "question": self.question, "answer": self.answer, "status": self.status, "task": self.task,
+            "question": self.question, "answer": self.answer, "status": self.status, "task": self.task, "tables": self.tables,
             "citations": [asdict(c) for c in self.citations], "calculation": self.calculation,
             "evidence": [{**r.debug(), "text": r.chunk.text[:1200]} for r in self.evidence],
             "retrieval_debug": self.retrieval_debug, "timings_ms": self.timings_ms,

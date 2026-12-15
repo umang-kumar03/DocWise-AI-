@@ -101,7 +101,8 @@ class DocWiseService:
                    "tables": tables[:8], "citations": [], "evidence": [], "warnings": [], "timings_ms": {}}
         else:
             out = self.engine.ask(message, ids, conv).to_dict()
-        if task in ("summarize", "compare", "tables") and out.get("status")=="answered":
+            task = out["task"]
+        if (task in ("summarize", "compare") or (task=="tables" and not out.get("retrieval_debug"))) and out.get("status")=="answered":
             conv.add("user", message)
             conv.add("assistant", out.get("answer", "")[:1000])
         out["task"] = task

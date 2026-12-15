@@ -93,6 +93,22 @@ def bind_formula(text, calculation, evidence):
     return re.sub(r"(?<![\d.])" + re.escape(formula) + r"(?=[.!?](?:\s|$)|$)", lambda m: f"{m[0]} {markers}", text)
 
 
+def concept_words(text):
+    """Small, symmetric paraphrase classes. Preserve qualifiers and negation."""
+    text = text.lower()
+    for pattern, term in (
+        (r"\b(?:commenced|began|started)\b", "start"),
+        (r"\b(?:completed|finished|concluded)\b", "finish"),
+        (r"\b(?:administered|conducted|carried out)\b", "conduct"),
+        (r"\b(?:eligibility criteria|eligibility requirements)\b", "eligibility"),
+        (r"\b(?:employees|staff members|workers)\b", "employees"),
+        (r"\b(?:operating profit|income from operations)\b", "operating income"),
+        (r"\b(?:total net sales|consolidated sales|total revenue)\b", "revenue"),
+    ):
+        text = re.sub(pattern, term, text)
+    return _content_words(text)
+
+
 def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=None) -> CitationReport:
     valid_map = {f"S{i}": rc for i, rc in enumerate(evidence, 1)}
     cited = CITE_RE.findall(answer)
@@ -168,6 +184,17 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=No
         # Keep a unit-independent semantic score separate from lexical overlap.
         # It is diagnostic: a paraphrase alone is not a reason for refusal.
         lexical = len(words & src) / len(words) if words else 0.0
+        # Compare concepts independently of how the same amount is formatted.
+        # Unit, currency, year and row conflicts are checked separately.
+        if not missing and (derived or (metric and any(semantic(t) == metric for t in texts))):
+            concepts = {w for w in words if not re.fullmatch(r"[\d.]+", w)}
+            if metric:
+                concepts.update(_content_words(metric))
+            if concepts:
+                lexical = max(lexical, len(concepts & src) / len(concepts))
+        concepts = concept_words(claim)
+        if concepts and not missing:
+            lexical = max(lexical, len(concepts & concept_words(" ".join(texts))) / len(concepts))
         conflict = False
         if metric and re.search(r"\b(?:revenue|sales|income|profit|assets)\b", metric):
             conflict = bool(

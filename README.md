@@ -11,7 +11,7 @@ No model is trained or fine-tuned. Pretrained encoders, a cross-encoder and Gemi
 
 **Validation status** · [Live validation](docs/live_validation.md) · [Offline test log](experiments/cloud/pytest_offline.txt) · [Offline CI](https://github.com/umang-kumar03/DocWise-AI-/actions) · [Interview guide](docs/interview_preparation.md)
 
-The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. Gemini 3.1 Flash-Lite passed text and image checks. A limited BM25 pilot completed 34 of 37 primary cases. [Open DocWise AI](https://fiaezu2sbz3cud8jjk83ax.streamlit.app/) · [Reliability results and limitations](docs/reliability.md). New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
+The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. Gemini 3.1 Flash-Lite passed text and image checks. A limited BM25 pilot completed 34 of 37 primary cases. [Open DocWise AI](https://fiaezu2sbz3cud8jjk83ax.streamlit.app/) · [Structure and reliability results](docs/structure.md). New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
 
 ![Local Streamlit demo showing a quoted answer from a synthetic report](docs/screenshots/cloud_answer.png)
 
