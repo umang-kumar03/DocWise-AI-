@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from docwise.preprocessing.tables import SCALE_WORDS
+from docwise.reasoning.claims import operand_supported
 
 
 class CalculationError(ValueError):
@@ -160,7 +161,7 @@ class CalculationResult:
 def _scale_of(unit: str) -> tuple[float, str]:
     u = (unit or "").lower()
     for w in sorted(SCALE_WORDS, key=len, reverse=True):
-        if len(w) > 2 and re.search(rf"\b{w}\b", u):
+        if len(w) > 1 and re.search(rf"\b{w}\b", u):
             return SCALE_WORDS[w], w
     return 1.0, ""
 
@@ -194,7 +195,7 @@ def calculate(operation: str, operands: list[Operand], evidence: Optional[dict[s
     if evidence is not None:
         for o in operands:
             src = evidence.get(o.source_id, "") if o.source_id else ""
-            o.verified = value_in_evidence(o.value, src)
+            o.verified = operand_supported(o.value, o.unit, src, o.label)
             if not o.verified:
                 all_ok = False
                 warnings.append(f"value {o.value} for '{o.label}' was not found in cited evidence {o.source_id or ''}".strip())

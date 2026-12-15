@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
+from docwise.reasoning.claims import amounts, contextual_source, semantic
 from dataclasses import dataclass, field
 
 from docwise.preprocessing.tables import table_to_text  # noqa: F401  (re-export convenience)
@@ -25,6 +27,7 @@ class CitationReport:
     invalid_ids: list[str]
     uncited_sentences: int
     sentence_support: list[dict] = field(default_factory=list)
+    uncited_numbers: bool = False
 
     @property
     def citation_accuracy(self) -> float:
@@ -38,7 +41,7 @@ class CitationReport:
         return sum(s) / len(s) if s else 0.0
 
     def to_dict(self) -> dict:
-        return {"cited_ids": self.cited_ids, "valid_ids": self.valid_ids, "invalid_ids": self.invalid_ids,
+        return {"uncited_numbers": self.uncited_numbers, "cited_ids": self.cited_ids, "valid_ids": self.valid_ids, "invalid_ids": self.invalid_ids,
                 "uncited_sentences": self.uncited_sentences, "citation_accuracy": round(self.citation_accuracy, 3),
                 "mean_lexical_support": round(self.mean_support, 3), "sentence_support": self.sentence_support}
 
@@ -47,28 +50,87 @@ def _content_words(t: str) -> set[str]:
     return {w for w in _WORD.findall(t.lower()) if w not in _STOP and (len(w) > 1 or w.isdigit())}
 
 
-def verify_citations(answer: str, evidence: list[RetrievedChunk]) -> CitationReport:
+def _derived(claim, calc, ids):
+    if not calc or not calc.get("used") or not calc.get("verified_operands"):
+        return False
+    if not calc.get("operands") or not all(o["source_id"] in ids for o in calc["operands"]):
+        return False
+    result = next(amounts(f"{Decimal(str(calc['result'])):f} {calc['result_unit']}"))
+    if claim.percent != result.percent or claim.currency:
+        return False
+    # Only allow rounding to the precision actually displayed.
+    return result.value == claim.value or (
+        claim.percent and claim.value.as_tuple().exponent <= -2
+        and round(result.value, -claim.value.as_tuple().exponent) == claim.value)
+
+
+def bind_formula(text, calculation, evidence):
+    """Attach operand citations only to an exact copy of our validated equation."""
+    calc = calculation or {}
+    formula = calc.get("calculation")
+    if not formula or not calc.get("used") or not calc.get("verified_operands"):
+        return text
+    ids = list(dict.fromkeys(o["source_id"] for o in calc["operands"]))
+    valid = {f"S{i}" for i in range(1, len(evidence) + 1)}
+    if not ids or not valid.issuperset(ids):
+        return text
+    markers = " ".join(f"[{sid}]" for sid in ids)
+    return re.sub(r"(?<![\d.])" + re.escape(formula) + r"(?=[.!?](?:\s|$)|$)",
+                  lambda m: f"{m[0]} {markers}", text)
+
+
+def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=None) -> CitationReport:
     valid_map = {f"S{i}": rc for i, rc in enumerate(evidence, 1)}
     cited = CITE_RE.findall(answer)
     uniq = list(dict.fromkeys(cited))
     valid = [c for c in uniq if c in valid_map]
     invalid = [c for c in uniq if c not in valid_map]
+    # Bind a marker following sentence punctuation to the preceding claim.
+    answer = re.sub(r"([.!?])[ \t]+((?:\[S\d+\][ \t]*)+)", r" \2\1 ", answer)
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", answer) if _content_words(CITE_RE.sub("", s))]
     support, uncited = [], 0
+    uncited_numbers = False
     for s in sentences:
         ids = [c for c in CITE_RE.findall(s) if c in valid_map]
         if s.startswith("#"):
             continue  # table rows / headings
         if not ids:
             uncited += 1
+            uncited_numbers |= any(amounts(CITE_RE.sub("", s)))
             continue
-        words = _content_words(CITE_RE.sub("", s))
-        src = set().union(*[_content_words(valid_map[i].chunk.text) for i in ids])
-        sup = len(words & src) / len(words) if words else 0.0
-        support.append({"missing_numbers": sorted(w for w in words - src if w[0].isdigit()),
-                        "sentence": s[:200], "sources": ids, "support": round(sup, 3)})
+        claim = CITE_RE.sub("", s).replace("*", "")
+        words = _content_words(claim)
+        texts = [valid_map[i].chunk.text for i in ids]
+        src = _content_words(" ".join(texts))
+        metric = semantic(claim)
+        if metric and any(semantic(t) == metric for t in texts):
+            src.update(_content_words(metric))
+        missing, derived = [], []
+        years = re.findall(r"\b(?:19|20)\d{2}\b", claim)
+        sources = []
+        for t in texts:
+            if metric:
+                t = contextual_source(t, metric, years)
+            sources.extend(amounts(t))
+        calc = calculation or {}
+        equation = calc.get("calculation")
+        if (equation and equation in claim and calc.get("used") and calc.get("verified_operands")
+                and calc.get("operands") and all(o["source_id"] in ids for o in calc["operands"])):
+            # Operators, constants and unscaled operand literals belong to the
+            # exact Python equation. Check every other number independently.
+            claim = claim.replace(equation, " ")
+            derived.append(equation)
+            src.update(_content_words(equation))
+        for number in amounts(claim):
+            if _derived(number, calculation, ids):
+                derived.append(number.raw)
+            elif not any(a.supports(number) for a in sources):
+                missing.append(number.raw)
+        lexical = len(words & src) / len(words) if words else 0.0
+        support.append({"missing_numbers": missing, "verified_results": derived,
+                        "sentence": s[:200], "sources": ids, "support": round(lexical, 3)})
     return CitationReport(cited_ids=uniq, valid_ids=valid, invalid_ids=invalid, uncited_sentences=uncited,
-                          sentence_support=support)
+                          sentence_support=support, uncited_numbers=uncited_numbers)
 
 
 def strip_invalid_citations(answer: str, report: CitationReport) -> str:

@@ -126,7 +126,7 @@ with st.sidebar:
                    "Reciprocal Rank Fusion → cross-encoder reranking → safe Python calculator → Gemini Flash answer "
                    "with verified citations. Pretrained models only; new PDFs need no retraining.")
         st.caption(f"LLM: {info['provider']} · {info['model']} · {'live' if info['live'] else 'offline mode'} · "
-                   f"mode: {client.mode}")
+                   f"mode: {client.mode} · Grounding revision 2")
         st.caption("Privacy: text and selected page images of your documents are sent to the configured LLM provider.")
         ss.show_tech = st.toggle("Show technical evidence view", value=ss.get("show_tech", False))
 

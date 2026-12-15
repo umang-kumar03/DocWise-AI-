@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from docwise.citations.verify import build_citations, strip_invalid_citations, verify_citations
+from docwise.citations.verify import bind_formula, build_citations, strip_invalid_citations, verify_citations
 from docwise.config import get_settings
 from docwise.generation.llm import LLMError, LLMProvider, get_llm_or_fallback
 from docwise.generation.prompts import (CALC_PLAN, INSUFFICIENT, REWRITE, SYSTEM_QA, SYSTEM_SUMMARY,
@@ -27,6 +27,7 @@ from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, cal
 from docwise.reranking.cross_encoder import get_reranker
 from docwise.retrieval.retriever import HybridRetriever
 from docwise.storage.workspace import Workspace
+from docwise.retrieval.statements import intent, lookup
 from docwise.types import Answer, RetrievedChunk
 
 log = logging.getLogger(__name__)
@@ -112,7 +113,7 @@ class DocWiseEngine:
     def _rewrite(self, question: str, conv: Optional[Conversation]) -> str:
         if not conv or not conv.turns:
             return question
-        if not FOLLOWUP_HINT.search(question) and len(question.split()) > 6:
+        if not FOLLOWUP_HINT.search(question) and not re.match(r"^(?:and |what about |how about )", question, re.I):
             return question
         if self.llm.is_live:
             try:
@@ -169,7 +170,8 @@ class DocWiseEngine:
         return imgs, refs
 
     def _finish(self, ans: Answer, text: str, evidence: list[RetrievedChunk]) -> Answer:
-        rep = verify_citations(text, evidence)
+        text = bind_formula(text, ans.calculation, evidence)
+        rep = verify_citations(text, evidence, ans.calculation)
         text = strip_invalid_citations(text, rep)
         ans.answer = text
         ans.citations = build_citations(evidence, rep.valid_ids)
@@ -177,16 +179,18 @@ class DocWiseEngine:
         if rep.invalid_ids:
             ans.warnings.append(f"removed {len(rep.invalid_ids)} citation(s) that did not match retrieved sources")
         if INSUFFICIENT in text:
+            ans.retrieval_debug["decision"] = "insufficient_document_evidence"
             ans.status = "insufficient_evidence"
             ans.citations = []
-        elif not rep.valid_ids or (self.llm.is_live and ans.task == "qa" and (
-                rep.invalid_ids or not rep.sentence_support or
-                (not (ans.calculation or {}).get("used") and not ans.retrieval_debug.get("page_images_sent")
-                 and any(row["missing_numbers"] for row in rep.sentence_support)))):
+        elif not rep.valid_ids or ((self.llm.is_live or ans.retrieval_debug.get("statement_row")) and ans.task == "qa" and (
+                rep.invalid_ids or not rep.sentence_support or rep.uncited_numbers or
+                any(row["missing_numbers"] for row in rep.sentence_support))):
+            ans.retrieval_debug["decision"] = "citation_verification_failure"
             ans.answer, ans.status, ans.citations = INSUFFICIENT, "insufficient_evidence", []
             ans.warnings.append("Answer withheld because its citations or figures could not be verified.")
         elif rep.uncited_sentences or rep.mean_support < 0.3:
             ans.warnings.append("Some claims lack direct lexical support. Check the cited pages.")
+        ans.retrieval_debug.setdefault("decision", ans.status)
         # attach tables for cited table chunks
         for c in ans.citations:
             if c.content_type == "table":
@@ -208,30 +212,64 @@ class DocWiseEngine:
         query = self._rewrite(question, conversation)
         if query != question:
             ans.retrieval_debug["rewritten_query"] = query
-        evidence, dbg = self.retrieve(query, doc_ids, content_types=content_types)
+        spec = intent(query) if task == "qa" and not content_types else None
+        try:
+            evidence, dbg = self.retrieve(query, doc_ids, content_types=content_types)
+            dbg["query"] = query
+            dbg["initial_sufficient"] = self.sufficient(evidence)[0]
+            direct = lookup(self.ws, doc_ids, spec) if spec else None
+            if direct:
+                row, answer, ans.calculation = direct
+                ans.evidence = [row]
+                ans.retrieval_debug.update(dbg, statement_row=row.chunk.text, generation="deterministic")
+                self._finish(ans, answer, ans.evidence)
+                ans.timings_ms["total"] = round((time.perf_counter()-t0)*1000, 1)
+                if conversation is not None:
+                    conversation.add("user", question)
+                    conversation.add("assistant", ans.answer)
+                return ans
+            if not self.sufficient(evidence)[0] or spec:
+                retry = re.sub(r"\b(?:revenues?|consolidated sales)\b", "total net sales", query, flags=re.I)
+                if retry == query:
+                    retry = re.sub(r"\b(what|was|were|the|how|is|are|please)\b|[?]", " ", query, flags=re.I)
+                    retry = " ".join(retry.split()) or query
+                more, details = self.retrieve(retry, doc_ids, content_types=content_types)
+                dbg["retry"] = dict(details, query=retry)
+                if self.sufficient(more)[0]:
+                    evidence = (more + [e for e in evidence if e.chunk.chunk_id not in
+                                        {m.chunk.chunk_id for m in more}])[:self.cfg["final_top_k"]]
+        except (RuntimeError, OSError, ValueError) as exc:
+            ans.status, ans.answer = "error", "Document retrieval failed. Please retry."
+            ans.retrieval_debug.update(decision="retrieval_failure", error_type=type(exc).__name__)
+            return ans
         ans.retrieval_debug.update(dbg)
         t_ret = time.perf_counter()
         ok, top = self.sufficient(evidence)
         ans.retrieval_debug["top_rerank_score"] = top
         ans.evidence = evidence
+        if spec and not all(any(re.search(rf"\b{y}\b", e.chunk.text) for e in evidence) for y in spec[1]):
+            ok = False
         if not ok:
+            ans.retrieval_debug["decision"] = "insufficient_document_evidence" if evidence else "retrieval_failure"
             ans.status, ans.answer = "insufficient_evidence", INSUFFICIENT
             ans.timings_ms = {"retrieval": (t_ret - t0) * 1000, "total": (time.perf_counter() - t0) * 1000}
             return ans
-        calc, cw = self._calculation(question, evidence)
+        calc, cw = self._calculation(query, evidence)
         ans.warnings += cw
         ans.calculation = calc
         imgs, refs = self._page_images(evidence) if self.llm.is_live else ([], [])
         ans.retrieval_debug["page_images_sent"] = refs
         try:
             r = self.llm.generate(qa_prompt(question, evidence, calc if calc and calc.get("used") else None,
-                                            conversation.render() if conversation else "", len(imgs)),
+                                            conversation.render() if conversation and query != question else "", len(imgs)),
                                   system=SYSTEM_QA, images=imgs)
-        except LLMError as e:
-            ans.status, ans.answer = "error", f"The language model request failed: {e}"
+        except LLMError:
+            ans.retrieval_debug["decision"] = "api_failure"
+            ans.status, ans.answer = "error", "The language model request failed."
             return ans
         ans.usage = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
                      "images": r.images_sent, "est_cost_usd": self.llm.estimate_cost(r)}
+        ans.retrieval_debug["generation"] = r.model
         self._finish(ans, r.text, evidence)
         ans.timings_ms = {"retrieval": round((t_ret - t0) * 1000, 1), **{k: round(v, 1) for k, v in dbg.get("timings_ms", {}).items()},
                           "llm": round(r.latency_ms, 1), "total": round((time.perf_counter() - t0) * 1000, 1)}
