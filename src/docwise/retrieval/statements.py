@@ -10,38 +10,55 @@ from functools import lru_cache
 import pymupdf
 
 from docwise.preprocessing.tables import SCALE_WORDS
-from docwise.reasoning.claims import SCALES, semantic
+from docwise.reasoning.claims import SCALES, row_key
 from docwise.reasoning.numeric import Operand, calculate
 from docwise.types import Chunk, RetrievedChunk
 
 YEAR = r"(?:19|20)\d{2}"
-ROWS = {
-    "revenue": r"(?:(?:total|consolidated) )?(?:net sales|revenues?)|consolidated sales",
-    "net income": r"net (?:profit|income)",
-    "total assets": r"total assets",
-}
 TITLE = re.compile(r"(?:consolidated )?(?:statements? of (?:operations|income|condition|financial position)|income statements?|balance sheets?)\b", re.I)
 
 
 def intent(query):
-    metric = semantic(query)
-    years = re.findall(rf"\b{YEAR}\b", query)
-    if not metric or not years:
+    """Parse a closed set of operations over an open set of document row names."""
+    q = query.casefold().strip(" .?").replace("’", "'")
+    q = re.sub(r"\b(?:fiscal year|fy)\s*(?=\d{4})", "", q)
+    years = re.findall(rf"\b{YEAR}\b", q)
+    if not years or len(years) > 2:
         return
-    q = query.lower().strip(" .?").replace("’", "'")
-    name = re.search(r"\b([\w-]+)'s ", q)
-    if name:
-        q = q.replace(name[0], "", 1)
-    growth = "growth" in q
-    if growth:
-        pattern = rf"(?:calculate |what was (?:the )?)?(?:{ROWS[metric]}) growth from {YEAR} to {YEAR}"
+    q = re.sub(r"^(?:what (?:was|were|is|are)|how much (?:was|were)|calculate|express|give|find|show) ", "", q)
+    q = q.removeprefix("the ")
+    entity = re.match(r"([\w -]{1,60})'s ", q)
+    if entity:
+        q = q[entity.end():]
+    q = q.removeprefix("actual ").removeprefix("the ")
+    unit = re.search(rf" in ({SCALES})( of dollars)?$", q)
+    if unit:
+        q = q[:unit.start()]
+    operation = ""
+    if len(years) == 2:
+        period = re.search(rf" (?:from|between|in) {YEAR} (?:to|and) {YEAR}$", q)
+        if not period or unit or years[0] == years[1]:
+            return
+        q = q[:period.start()]
+        for term, op in [("growth","percentage_change"), ("percentage change","percentage_change"),
+                         ("change","difference"), ("average","average"), ("sum","sum")]:
+            if q.endswith(" "+term):
+                q, operation = q[:-(len(term)+1)], op
+                break
+            if q.startswith(term+" "):
+                q, operation = re.sub(rf"^{term} (?:(?:in|of) )?", "", q), op
+                break
+        if not operation:
+            return
     else:
-        pattern = (rf"(?:(?:what (?:was|were|is)|express|give) )?(?:the )?(?:actual )?"
-                   rf"(?:{YEAR} )?(?:{ROWS[metric]})(?: (?:in|for) {YEAR})?"
-                   rf"(?: in (?:{SCALES})(?: of dollars)?)?")
-    if re.fullmatch(pattern, q) and len(years) == 1 + growth:
-        scale = re.search(rf" in ({SCALES})\b", q)
-        return metric, years, name[1] if name else "", scale[1] if scale else ""
+        q = re.sub(rf"^{YEAR} | (?:(?:in|for) )?{YEAR}$", "", q)
+    if not re.fullmatch(r"[a-z][a-z &,'()/.-]{1,90}", q):
+        return
+    if re.search(r"\b(?:quarterly|projected|forecast|estimated|expected|predicted)\b", q):
+        return
+    if re.search(r"\brevenues?\b", q) and row_key(q) != "revenue":
+        return
+    return row_key(q), years, entity[1] if entity else "", unit[1] if unit else "", operation
 
 
 def lines(page):
@@ -63,7 +80,7 @@ def statement_rows(path, digest):
     with pymupdf.open(path) as pdf:
         for page in pdf:
             text = page.get_text()
-            heading = text[:600]
+            heading = " ".join(text.split())[:600]
             title = TITLE.search(heading)
             scale = re.search(rf"\bin ({SCALES})\b", heading, re.I)
             symbols = set(text) & set("$₹€£")
@@ -78,8 +95,8 @@ def statement_rows(path, digest):
                     continue
                 cells = [(x, w.lstrip("$₹€£")) for x, w in line if w not in symbols]
                 label = " ".join(w for x, w in cells[:-len(headers)])
-                metric = semantic(label)
-                if not metric or not re.fullmatch(ROWS[metric], label, re.I):
+                metric = row_key(label)
+                if not metric or not label[0].isalpha() or re.search(r"\d|%|per share|shares outstanding|Note ", label, re.I):
                     continue
                 gap = min(b[0]-a[0] for a,b in zip(headers, headers[1:]))
                 values = {}
@@ -94,12 +111,18 @@ def statement_rows(path, digest):
 
 
 def lookup(ws, ids, spec):
-    metric, years, name, target = spec
+    metric, years, name, target, operation = spec
     selected = ws.indexed_doc_ids() if ids is None else set(ids) & ws.indexed_doc_ids()
     if len(selected) != 1:
         return
     doc = selected.pop()
     rec = ws.records[doc]
+    # A document must actually mention this metric. Avoid opening unrelated PDFs.
+    labels = [metric]
+    if metric in {"net income", "operating income", "revenue"}:
+        labels += ["net sales", "net profit", "operating profit", "income from operations", "net earnings", "consolidated sales"]
+    if not any(any(label in c.text.casefold() for label in labels) for c in ws.chunks[doc]):
+        return
     rows = statement_rows(str(ws.pdf_path(doc)), rec.sha256)
     matches = [(p, title, label, currency, scale, values)
                for p, prefix, title, label, kind, currency, scale, values in rows
@@ -116,14 +139,17 @@ def lookup(ws, ids, spec):
                   f"{title}\n{label} | {cells}", page, page, "table", section=title)
     calc = None
     if len(years) == 2:
-        if values[years[0]] <= 0:
+        if operation == "percentage_change" and values[years[0]] <= 0:
             return
         ops = [Operand(f"{label} {y}", float(values[y]), currency + " " + unit, "S1") for y in years]
-        result = calculate("percentage_change", ops, evidence={"S1": chunk.text})
+        result = calculate(operation, ops, evidence={"S1": chunk.text})
         if not result.verified_operands:
             return
         calc = dict(result.to_dict(), used=True)
-        answer = f"{label} growth from {years[0]} to {years[1]} was {result.result:.2f}% [S1]."
+        if operation == "percentage_change":
+            answer = f"{label} growth from {years[0]} to {years[1]} was {result.result:.2f}% [S1]."
+        else:
+            answer = f"{label} ({operation}, {years[0]} to {years[1]}) was {currency}{result.result:,f}".rstrip("0").rstrip(".") + f" {unit} [S1]."
     else:
         year = years[0]
         v = values[year] * int(SCALE_WORDS[scale]) / int(SCALE_WORDS[target or scale])

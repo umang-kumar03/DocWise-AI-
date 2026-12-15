@@ -11,7 +11,8 @@ MONEY = r"usd|inr|eur|gbp|rs\.?|[$₹€£]"
 NUMBER = re.compile(
     rf"(?<![\w.])(?P<neg>[-−(])?[ \t]*(?P<cur>{MONEY})?[ \t]*"
     r"(?P<num>-?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-    rf"(?!\d|[,.]\d)(?:[ \t]*(?P<unit>%|percent\b|(?:{SCALES})\b))?", re.I)
+    r"(?P<exp>[eE][+-]?\d{1,3})?"
+    rf"(?!\d|[,.]\d|[eE][+-]?\d)(?:[ \t]*(?P<unit>%|percent\b|(?:{SCALES})\b))?", re.I)
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ def amounts(text):
     for m in NUMBER.finditer(text):
         unit = (m['unit'] or '').lower()
         cur = (m['cur'] or '').lower().rstrip('.')
-        v = Decimal(m['num'].replace(',', ''))
+        v = Decimal(m['num'].replace(',', '') + (m['exp'] or ''))
         if m['neg'] and (m['neg'] != '(' or text[m.end():].startswith(')')):
             v = -abs(v)
         yield Amount(v * int(SCALE_WORDS.get(unit, 1)), CURRENCY.get(cur, cur),
@@ -46,7 +47,8 @@ def operand_supported(value, unit, source, label):
         return False
     # A year-keyed table cell is authoritative over other values in that row.
     if years:
-        source = contextual_source(source, semantic(label), years)
+        key = row_key(re.sub(r"\b(?:19|20)\d{2}\b", "", label))
+        source = contextual_source(source, key, years)
         if re.search(r'\b(?:19|20)\d\d:', source):
             source = "\n".join(line.partition(":")[2] for line in source.splitlines())
         elif len(set(re.findall(r"\b(?:19|20)\d\d\b", source))) > 1:
@@ -56,7 +58,22 @@ def operand_supported(value, unit, source, label):
     return any(a.supports(claim) for a in amounts(source))
 
 
+def row_key(label):
+    """Only collapse aliases when the *whole* label denotes the same metric."""
+    raw = " ".join(re.findall(r"[a-z0-9]+", label.casefold()))
+    for canonical, pattern in (
+        ("revenue", r"(?:(?:total|consolidated) )?(?:net sales|revenues?)|consolidated sales"),
+        ("net income", r"net (?:profit|income|earnings)"),
+        ("operating income", r"operating (?:income|profit)|income from operations"),
+    ):
+        if re.fullmatch(pattern, raw):
+            return canonical
+    return raw
+
+
 def semantic(text):
+    if re.search(r"\b(operating (?:income|profit)|income from operations)\b", text, re.I):
+        return "operating income"
     if re.search(r'\b(?:net income|net profit)\b', text, re.I):
         return 'net income'
     if re.search(r'\btotal assets\b', text, re.I):
@@ -74,7 +91,7 @@ def contextual_source(source, metric, years):
     cells = []
     for line in source.splitlines():
         label, *parts = line.split("|")
-        if metric and semantic(label) != metric:
+        if metric and row_key(label) != metric:
             continue
         if metric == 'revenue' and re.search(
             r'\b(deferred|segment|services?|products?|unearned|regional|operating costs?)\b', label, re.I

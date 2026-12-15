@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from docwise.reasoning.claims import amounts, contextual_source, semantic
+from docwise.reasoning.claims import amounts, contextual_source, semantic, row_key, MONEY, SCALES
 from dataclasses import dataclass, field
 
 from docwise.preprocessing.tables import table_to_text  # noqa: F401  (re-export convenience)
@@ -55,8 +55,11 @@ def _derived(claim, calc, ids):
         return False
     if not calc.get("operands") or not all(o["source_id"] in ids for o in calc["operands"]):
         return False
-    result = next(amounts(f"{Decimal(str(calc['result'])):f} {calc['result_unit']}"))
-    if claim.percent != result.percent or claim.currency:
+    unit = calc['result_unit']
+    currency = re.search(rf"(?<!\w)(?:{MONEY})(?!\w)", unit, re.I)
+    scale = re.search(rf"\b(?:{SCALES}|percent)\b|%", unit, re.I)
+    result = next(amounts(f"{currency[0] if currency else ''}{Decimal(str(calc['result'])):f} {scale[0] if scale else ''}"))
+    if claim.percent != result.percent or (claim.currency and claim.currency != result.currency):
         return False
     # Only allow rounding to the precision actually displayed.
     return result.value == claim.value or (
@@ -92,7 +95,7 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=No
     uncited_numbers = False
     for s in sentences:
         ids = [c for c in CITE_RE.findall(s) if c in valid_map]
-        if s.startswith("#"):
+        if s.startswith("#") and not any(amounts(CITE_RE.sub("", s))):
             continue  # table rows / headings
         if not ids:
             uncited += 1
@@ -103,6 +106,11 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=No
         texts = [valid_map[i].chunk.text for i in ids]
         src = _content_words(" ".join(texts))
         metric = semantic(claim)
+        # Match full row names, including labels unknown at development time.
+        candidates = [line.split("|")[0].strip() for t in texts for line in t.splitlines() if "|" in line]
+        labels = [label for label in candidates if label and re.search(rf"(?<!\w){re.escape(label)}(?!\w)", claim, re.I)]
+        if labels:
+            metric = row_key(max(labels, key=len))
         if metric and any(semantic(t) == metric for t in texts):
             src.update(_content_words(metric))
         missing, derived = [], []

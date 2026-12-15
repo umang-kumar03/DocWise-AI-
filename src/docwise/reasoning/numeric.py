@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from docwise.preprocessing.tables import SCALE_WORDS
-from docwise.reasoning.claims import operand_supported
+from docwise.reasoning.claims import operand_supported, CURRENCY, MONEY
 
 
 class CalculationError(ValueError):
@@ -82,7 +82,7 @@ OPERATIONS: dict[str, Operation] = {
 
 # ----------------------------------------------------------------------------- number parsing
 _NUM_RE = re.compile(
-    r"(?P<cur>[\$₹€£]|rs\.?|inr|usd)?\s*(?P<neg>\()?(?P<num>-?\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)\)?"
+    r"(?P<cur>[\$₹€£]|rs\.?|inr|usd)?\s*(?P<neg>\()?(?P<num>(?:-?\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|-?\d+(?:\.\d+)?)(?:[eE][+-]?\d{1,3})?)\)?"
     r"\s*(?P<pct>%|percent\b)?(?:\s*(?P<scale>thousand|lakhs?|lac|millions?|mn|crores?|cr|billions?|bn|trillion)\b)?",
     re.I,
 )
@@ -202,6 +202,10 @@ def calculate(operation: str, operands: list[Operand], evidence: Optional[dict[s
     else:
         all_ok = False
 
+    currencies = {CURRENCY.get(m[0].lower().rstrip("."), m[0].lower())
+                  for o in operands if (m := re.search(rf"(?<!\w)(?:{MONEY})(?!\w)", o.unit, re.I))}
+    if len(currencies) > 1:
+        raise CalculationError("cannot combine different currencies without an exchange rate")
     # unit consistency
     pcts = {("%" in o.unit) or ("percent" in o.unit.lower()) for o in operands}
     if len(pcts) > 1 and op.result_unit != "ratio":
@@ -240,6 +244,8 @@ def calculate(operation: str, operands: list[Operand], evidence: Optional[dict[s
     if "{" in formula:
         formula = formula.format(**labels)
     unit = {"percent": "%", "ratio": "x"}.get(op.result_unit, operands[0].unit)
+    if op.result_unit == "same" and len({s[1] for s in scales}) > 1:
+        unit = next(iter(currencies), "")
     calc_str = f"{calc} = {_fmt(result)}{'%' if unit == '%' else ''}"
     return CalculationResult(operation=op.name, operands=operands, result=result, result_unit=unit,
                              formula=formula, calculation=calc_str, verified_operands=all_ok, warnings=warnings)
