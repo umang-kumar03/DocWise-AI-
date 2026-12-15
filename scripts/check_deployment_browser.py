@@ -1,47 +1,63 @@
-"""Verify the public Streamlit build via the rendered UI, without account access."""
+"""Read the public Streamlit UI without account access or document submission."""
 import re
+import sys
+import time
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 from check_deployment import MARKER, PUBLIC
 
 
-def run():
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        page = browser.new_page()
-        try:
-            page.goto(PUBLIC, wait_until="domcontentloaded", timeout=60000)
-            about = page.get_by_text("About Project", exact=True)
-            about.wait_for(state="visible", timeout=90000)
-            if urlsplit(page.url).hostname != urlsplit(PUBLIC).hostname:
-                raise RuntimeError("unexpected host")
-            about.click()
-            page.get_by_text(MARKER, exact=False).wait_for(state="visible", timeout=15000)
-            print("::notice::Public DocWise app rendered Grounding revision 2")
-            return True
-        except Exception as error:
-            # Never log browser content, cookies, redirect URLs or traceback details.
-            body = page.locator("body").inner_text(timeout=5000)
-            state = "unrecognized landing page"
-            for label, pattern in [
-                ("sign-in required", r"sign in|log in|continue with github"),
-                ("sleeping", r"asleep|wake up|sleeping"),
-                ("access denied", r"access denied|forbidden|permission"),
-                ("app error", r"traceback|error running app|exception|application error"),
-                ("starting", r"oven|starting up|booting"),
-                ("DocWise visible without expected marker", r"DocWise|About Project"),
-            ]:
-                if re.search(pattern, body, re.I):
-                    state = label
-                    break
-            same_host = urlsplit(page.url).hostname == urlsplit(PUBLIC).hostname
-            print(f"::warning::Public app check failed ({type(error).__name__}, expected host={same_host}, {state})")
-            return False
-        finally:
-            browser.close()
+def verify(page, url):
+    host = urlsplit(url).hostname
+    status = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+    deadline = time.monotonic() + 100
+    states = set()
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            try:
+                if urlsplit(frame.url).hostname != host:
+                    states.add("other host frame")
+                    continue
+                body = frame.locator("body").inner_text(timeout=1500)
+                if "About Project" in body:
+                    states.add("About Project present")
+                    if MARKER not in body:
+                        frame.get_by_text("About Project", exact=True).first.click(timeout=2500)
+                    frame.get_by_text(MARKER, exact=False).first.wait_for(state="visible", timeout=5000)
+                    if urlsplit(page.url).hostname == host:
+                        print("::notice::DocWise rendered Grounding revision 2")
+                        return True
+                for label, pattern in [
+                    ("sign-in", r"sign in|log in|continue with github"),
+                    ("sleeping", r"asleep|wake up|sleeping"),
+                    ("access denied", r"access denied|forbidden|permission|blocked"),
+                    ("app error", r"traceback|error running app|exception|application error"),
+                    ("starting", r"oven|starting up|booting|loading"),
+                    ("connection error", r"connection|disconnected|websocket"),
+                    ("DocWise", r"DocWise|upload pdfs"),
+                    ("Streamlit", r"streamlit"),
+                ]:
+                    if re.search(pattern, body, re.I):
+                        states.add(label)
+            except Error:
+                states.add("frame changed or unavailable")
+        time.sleep(2)
+    code = status.status if status else 0
+    print(f"::warning::HTTP {code}, frames={len(page.frames)}, states={sorted(states)}")
+    return False
 
 
 if __name__ == "__main__":
-    raise SystemExit(0 if run() else 1)
+    with sync_playwright() as playwright:
+        local = "--local" in sys.argv
+        browser = playwright.chromium.launch(executable_path="/usr/bin/chromium" if local else None)
+        try:
+            ok = verify(browser.new_page(), "http://127.0.0.1:8512" if local else PUBLIC)
+        except Error as exc:
+            print(f"::warning::Browser could not open the app ({type(exc).__name__})")
+            ok = False
+        finally:
+            browser.close()
+        raise SystemExit(0 if ok else 1)
