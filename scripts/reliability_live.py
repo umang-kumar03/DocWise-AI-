@@ -54,15 +54,22 @@ def run(args):
         raise SystemExit("Live testing requires explicit API authorization")
     ledger = args.directory / "requests"
 
+    followup = args.phase == "followup"
+    if followup and sorted(ledger.read_text().splitlines()) != sorted(["before", "after", "chart", "chart"] * 5):
+        raise SystemExit("Expected the original 20 reservations")
+
     class Metered(GeminiProvider):
         def _reserve_attempt(self):
-            super()._reserve_attempt()
             with ledger.open("a+") as log:
                 fcntl.flock(log, fcntl.LOCK_EX)
                 log.seek(0)
                 attempts = log.read().splitlines()
-                if len(attempts) >= 24 or attempts.count(args.phase) >= {"chart": 10, "before": 7, "after": 7}[args.phase]:
+                if (
+                    len(attempts) >= 24
+                    or attempts.count(args.phase) >= {"chart": 10, "before": 7, "after": 7, "followup": 4}[args.phase]
+                ):
                     raise LLMError("Pilot request limit")
+                super()._reserve_attempt()
                 print(args.phase, file=log, flush=True)
                 os.fsync(log.fileno())
 
@@ -95,23 +102,40 @@ def run(args):
         from docwise.pipeline.engine import DocWiseEngine
         from docwise.storage.workspace import Workspace
 
-        qs = list(map(json.loads, (ROOT / "data/evaluation_questions/additional.jsonl").read_text().splitlines()))
-        for i in [0, 3, 4, 5, 8, 11]:
+        dataset = "realworld_questions" if followup else "additional"
+        qs = list(map(json.loads, (ROOT / f"data/evaluation_questions/{dataset}.jsonl").read_text().splitlines()))
+        ids = ("cmp_01", "rw_025", "rw_034", "rw_064")
+        indices = (
+            [next(i for i, q in enumerate(qs) if q["question_id"] == key) for key in ids]
+            if followup
+            else [0, 3, 4, 5, 8, 11]
+        )
+        for i in indices:
+            if ledger.exists() and len(ledger.read_text().splitlines()) >= 24:
+                break
             q = qs[i]
             with tempfile.TemporaryDirectory() as tmp:
                 ws = Workspace(root=Path(tmp))
-                p = DATA / "extra" / (q["doc_id"] + ".pdf")
-                rec = ws.add_pdf(p.read_bytes(), p.name)
-                assert rec.status == "indexed"
+                for name in q["doc_id"].split(","):
+                    p = ROOT / "data/sample_documents" / (name + ".pdf") if followup else DATA / "extra" / (name + ".pdf")
+                    if followup and not p.exists():
+                        p = DATA / "pdfs" / p.name
+                    rec = ws.add_pdf(p.read_bytes(), p.name)
+                    assert rec.status == "indexed"
                 engine = DocWiseEngine(ws, llm, use_reranker=True)
                 prev = llm.attempts
-                a = engine.ask(q["question"])
+                a = (
+                    engine.compare(q["question"])
+                    if q.get("question_category") == "comparison"
+                    else engine.ask(q["question"])
+                )
                 print(
                     json.dumps(
                         dict(
                             id=q["question_id"],
                             status=a.status,
-                            answer=a.answer[:400],
+                            answer=a.answer[:4000],
+                            sources=[ws.records[c.doc_id].filename for c in a.citations],
                             pages=[[c.page_start, c.page_end] for c in a.citations],
                             model=MODEL,
                             attempts=llm.attempts - prev,
@@ -127,7 +151,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=["offline", "before", "after", "chart"])
+    parser.add_argument("phase", choices=["offline", "before", "after", "chart", "followup"])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--authorized", action="store_true")
     run(parser.parse_args())

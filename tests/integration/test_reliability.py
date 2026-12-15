@@ -159,3 +159,47 @@ def test_scoped_table_label_and_category(service):
     )
     rows = list(explicit_rows(SimpleNamespace(pages=[page])))
     assert len(rows) == 2 and rows[1][4] == "sensors" and rows[1][-1]["2020"] == 127
+
+
+def test_intro_alone_is_not_an_answer(service):
+    service.engine.llm.is_live = True
+    a = Answer(question="Which datasets?", answer="", status="answered")
+    service.engine._finish(
+        a,
+        "Training used the following datasets [S1]:\n- Invented 998 [S2].",
+        [ev("a", "Training used the following datasets")],
+    )
+    assert a.status == "insufficient_evidence" and not a.citations
+
+
+def test_quote_ligature_keeps_offsets():
+    from docwise.retrieval.context import quoted_span
+
+    text = "Ofﬁce notice. The ﬁnal decision was published yesterday."
+    doc = SimpleNamespace(filename="a.pdf", pages=[PageContent(1, text)])
+    (hit,) = quoted_span('Find "the final decision was published"', {"d": doc}, {"d"})
+    assert hit.chunk.metadata["offset"] == text.index("The")
+    assert hit.chunk.metadata["match"] == "The ﬁnal decision was published"
+
+
+def test_one_sided_comparison(service, pdfs):
+    for k in ["policy_a", "policy_b"]:
+        service.upload(pdfs[k].read_bytes(), pdfs[k].name)
+    service.engine.llm.scripted = ["The policies have exclusions [S1]."]
+    a = service.engine.compare("Compare the exclusions of the two insurance policies")
+    assert a.status == "insufficient_evidence"
+    assert a.retrieval_debug["decision"] == "incomplete_comparison"
+
+
+def test_excerpts_require_two_distinct_docs():
+    from docwise.retrieval.context import comparison_excerpts
+
+    items = [
+        ev("a", "Training encoders uses examples from dictionaries."),
+        ev("b", "Training encoders requires data from documents."),
+    ]
+    q = "Compare training encoders"
+    assert len(comparison_excerpts(q, items)) == 1
+    items[1].chunk.doc_id = "b"
+    assert len(comparison_excerpts(q, items)) == 2
+    assert not comparison_excerpts("Compare year end profits", items)

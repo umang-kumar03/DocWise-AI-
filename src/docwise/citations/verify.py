@@ -245,4 +245,7 @@ def supported_subset(text, evidence, calculation):
             continue
         if all(r["support"] > 0 or r["verified_results"] for r in report.sentence_support):
             kept.append(part)
+    # A list introduction can survive even when every item failed validation.
+    while kept and CITE_RE.sub("", kept[-1]).rstrip(" *").endswith(":"):
+        kept.pop()
     return " ".join(kept)

@@ -25,12 +25,12 @@ from docwise.citations.verify import (
     verify_citations,
 )
 from docwise.config import get_settings
-from docwise.generation.llm import LLMError, LLMProvider, get_llm_or_fallback
+from docwise.generation.llm import LLMError, LLMProvider, MockLLM, get_llm_or_fallback
 from docwise.generation.prompts import CALC_PLAN, INSUFFICIENT, REWRITE, SYSTEM_QA, SYSTEM_SUMMARY, format_sources, qa_prompt
 from docwise.ingestion.pdf_parser import render_page_png
 from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, calculate, calculate_steps
 from docwise.reranking.cross_encoder import get_reranker
-from docwise.retrieval.context import enrich, merge, quoted_span, reformulate
+from docwise.retrieval.context import comparison_excerpts, enrich, merge, quoted_span, reformulate
 from docwise.retrieval.retriever import HybridRetriever
 from docwise.retrieval.statements import intent, lookup
 from docwise.storage.workspace import Workspace
@@ -216,6 +216,7 @@ class DocWiseEngine:
             ans.citations = []
         elif not rep.valid_ids or (strict and (
                 rep.invalid_ids or not rep.sentence_support or rep.uncited_numbers or
+                re.sub(r"\[S\d+\]", "", text).rstrip(" *\n").endswith(":") or
                 any(row["missing_numbers"] or row["context_conflict"] for row in rep.sentence_support))):
             ans.retrieval_debug["decision"] = "citation_verification_failure"
             numerical=rep.uncited_numbers or any(row["missing_numbers"] for row in rep.sentence_support)
@@ -486,13 +487,25 @@ class DocWiseEngine:
         prompt = (f"QUESTION: Compare the selected documents on: {aspect}\n"
                   f"Produce a Markdown comparison table (one column per document) followed by 3-5 bullet differences. "
                   f"Every cell/claim must cite the source of THAT document.{note}\n\nSOURCES:\n{format_sources(evidence)}")
-        try:
-            r = self.llm.generate(prompt, system=SYSTEM_QA)
-        except LLMError as e:
-            ans.status, ans.answer = "error", str(e)
-            return ans
-        ans.usage = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
-        self._finish(ans, r.text, evidence)
+        if type(self.llm) is MockLLM and not self.llm.scripted:
+            excerpts = comparison_excerpts(aspect, evidence)
+            text = "[Offline source excerpts]\n" + "\n".join(excerpts) if len(excerpts) >= 2 else INSUFFICIENT
+            self._finish(ans, text, evidence)
+        else:
+            try:
+                r = self.llm.generate(prompt, system=SYSTEM_QA)
+            except LLMError as e:
+                ans.status, ans.answer = "error", str(e)
+                return ans
+            ans.usage = {"model": r.model, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens}
+            self._finish(ans, r.text, evidence)
+        covered = {c.doc_id for c in ans.citations}
+        if ans.status == "answered" and covered != set(doc_ids):
+            ans.retrieval_debug["partial"] = True
+            ans.warnings.append("Some selected documents lack cited evidence for this comparison.")
+            if len(covered) < 2:
+                ans.status, ans.answer, ans.citations = "insufficient_evidence", INSUFFICIENT, []
+                ans.retrieval_debug["decision"] = "incomplete_comparison"
         ans.timings_ms = {"total": round((time.perf_counter() - t0) * 1000, 1)}
         return ans
 

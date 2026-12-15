@@ -34,6 +34,8 @@ def exercise(frame):
         frame.locator("input[type=file]").set_input_files(
             {"name": "materials.pdf", "mimeType": "application/pdf", "buffer": sample_pdf()}
         )
+        stage = "indexing"
+        frame.locator(".dw-ok").first.wait_for(state="attached", timeout=135000)
         box = frame.get_by_placeholder("Ask a question about the selected documents…")
         box.fill("What about 2023?", timeout=135000)
         stage = "clarification"
@@ -45,6 +47,19 @@ def exercise(frame):
         print("::notice::Synthetic PDF indexed, ambiguous question clarified and one table extracted")
         return True
     except Error:
+        body = frame.locator("body").inner_text(timeout=3000)
+        for label in [
+            "processing failed",
+            "failed",
+            "Select at least one",
+            "Request failed",
+            "What about 2023?",
+            "Which subject",
+            "Processing materials.pdf",
+            "indexed",
+        ]:
+            if label in body:
+                print(f"::notice::Observed {label}")
         print(f"::warning::Synthetic PDF check failed at {stage}")
         return False
     finally:
@@ -72,7 +87,7 @@ def verify(page, url):
                         frame.get_by_text("About Project", exact=True).first.click(timeout=2500)
                     frame.get_by_text(MARKER, exact=False).first.wait_for(state="visible", timeout=5000)
                     if urlsplit(page.url).hostname == host:
-                        print("::notice::DocWise rendered Grounding revision 3")
+                        print("::notice::DocWise rendered Grounding revision 4")
                         return exercise(frame)
                 for label, pattern in [
                     ("sign-in", r"sign in|log in|continue with github"),
