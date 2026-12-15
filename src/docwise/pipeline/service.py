@@ -91,17 +91,17 @@ class DocWiseService:
         elif task == "graph":
             out = self.engine.analyse_graph(message, ids, conv).to_dict()
         elif task == "tables":
-            targets = list(ids or self.ws.indexed_doc_ids())
+            targets = list(self.ws.indexed_doc_ids() if ids is None else ids & self.ws.indexed_doc_ids())
             tables = []
             for d in targets:
-                for t in self.engine.extract_tables(d, query=message, limit=5):
+                for t in self.engine.extract_tables(d, query="" if action=="tables" else message, limit=5):
                     tables.append({**t, "filename": self.ws.records[d].filename})
             out = {"question": message, "task": "tables", "status": "answered" if tables else "insufficient_evidence",
                    "answer": f"Found {len(tables)} relevant table(s)." if tables else "No tables were detected in the selected documents.",
                    "tables": tables[:8], "citations": [], "evidence": [], "warnings": [], "timings_ms": {}}
         else:
             out = self.engine.ask(message, ids, conv).to_dict()
-        if task in ("summarize", "compare", "tables"):
+        if task in ("summarize", "compare", "tables") and out.get("status")=="answered":
             conv.add("user", message)
             conv.add("assistant", out.get("answer", "")[:1000])
         out["task"] = task
@@ -112,10 +112,10 @@ class DocWiseService:
         return self.chat(question, doc_ids, conv_id, action="qa")
 
     def summarize(self, doc_ids=None, kind="short", section=""):
-        return self.engine.summarize(set(doc_ids) if doc_ids else None, kind, section).to_dict()
+        return self.engine.summarize(set(doc_ids) if doc_ids is not None else None, kind, section).to_dict()
 
     def compare(self, aspect, doc_ids=None):
-        return self.engine.compare(aspect, set(doc_ids) if doc_ids else None).to_dict()
+        return self.engine.compare(aspect, set(doc_ids) if doc_ids is not None else None).to_dict()
 
     def analyse_graph(self, question, doc_ids=None, conv_id="default"):
         return self.chat(question, doc_ids, conv_id, action="graph")
@@ -124,7 +124,7 @@ class DocWiseService:
         return self.engine.extract_tables(doc_id, page, query)
 
     def evidence(self, query, doc_ids=None, k=6):
-        res, dbg = self.engine.retrieve(query, set(doc_ids) if doc_ids else None, final_k=k)
+        res, dbg = self.engine.retrieve(query, set(doc_ids) if doc_ids is not None else None, final_k=k)
         return {"query": query, "results": [{**r.debug(), "text": r.chunk.text} for r in res], "debug": dbg}
 
     def stats(self) -> dict:

@@ -1,0 +1,116 @@
+"""Exercise public engine paths with synthetic, previously unseen fixtures."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from docwise.config import reset_settings_cache
+from docwise.generation.llm import MockLLM
+from docwise.generation.prompts import INSUFFICIENT
+from docwise.ingestion.pdf_parser import column_order, link_continuations
+from docwise.pipeline.engine import Conversation, DocWiseEngine
+from docwise.pipeline.service import DocWiseService
+from docwise.preprocessing.cleaner import clean_document
+from docwise.storage.workspace import Workspace
+from docwise.types import Answer, Chunk, PageContent, RetrievedChunk, TableData
+
+
+@pytest.fixture
+def service(isolated_settings, monkeypatch):
+    monkeypatch.setenv("DOCWISE_RETRIEVAL_MODE", "bm25")
+    monkeypatch.setenv("DOCWISE_RERANK", "false")
+    reset_settings_cache()
+    return DocWiseService(Workspace(), MockLLM())
+
+
+def ev(name, text):
+    return RetrievedChunk(Chunk(name, "d", "report.pdf", text, 1, 1), 1, 1)
+
+
+def test_column_order_preserves_spanning_header():
+    blocks = [dict(text="Title", bbox=(5, 0, 300, 10))]
+    for y in [20, 50]:
+        for x in [10, 180]:
+            blocks.append(dict(text="A paragraph with several words", bbox=(x, y, x + 100, y + 18)))
+    assert [b["bbox"][0] for b in column_order(blocks, 320)] == [5, 10, 10, 180, 180]
+
+
+def test_running_numbers_are_not_page_furniture():
+    pages = [PageContent(i, f"Cash {i}", blocks=[{"text": f"Cash {i}"}]) for i in range(1, 5)]
+    clean_document(SimpleNamespace(pages=pages, metadata={}))
+    assert [p.text for p in pages] == [f"Cash {i}" for i in range(1, 5)]
+
+
+def test_link_only_explicit_continuations():
+    a = TableData("a", 1, ["State", "2020"], [], caption="Expenses", units="millions")
+    b = TableData("b", 2, a.header, [], caption="continued")
+    c = TableData("c", 3, a.header, [], caption="New table")
+    link_continuations([PageContent(t.page, "", tables=[t]) for t in (a, b, c)])
+    assert b.units == "millions" and "Expenses" in b.caption and not c.units
+
+
+def test_image_selection_uses_actual_page(service, monkeypatch):
+    ws = service.ws
+    ws.docs["d"] = SimpleNamespace(pages=[PageContent(1, "intro"), PageContent(2, "plot", is_visual=True)])
+    monkeypatch.setattr("docwise.pipeline.engine.render_page_png", lambda path, n, dpi: bytes([n]))
+    item = ev("a", "Two page passage")
+    item.chunk.page_end = 2
+    assert service.engine._page_images([item, item]) == ([b"\x02"], ["d:2"])
+
+
+def test_partial_claim_and_wrong_year(service, scripted_llm):
+    e = DocWiseEngine(service.ws, scripted_llm)
+    evidence = [ev("a", "Staff in 2020 numbered 45. Staff in 2021 numbered 60.")]
+    a = e._finish(
+        Answer("Staff?", "", "answered"), "Staff in 2020 numbered 45 [S1]. Staff in 2021 numbered 45 [S1].", evidence
+    )
+    assert a.status == "answered" and a.retrieval_debug["partial"]
+    assert "2020" in a.answer and "2021" not in a.answer and a.warnings
+
+
+def test_recovery_once_and_only_new_evidence(service, monkeypatch):
+    class Local(MockLLM):
+        is_live = True
+
+    llm = Local([INSUFFICIENT, "The deadline is June [S2]."])
+    engine = DocWiseEngine(service.ws, llm)
+    calls = []
+
+    def retrieve(query, *a, **kw):
+        calls.append(query)
+        return ([ev("a", "The policy lists deadlines.")] if len(calls) == 1 else [ev("b", "The deadline is June.")]), {}
+
+    monkeypatch.setattr(engine, "retrieve", retrieve)
+    a = engine.ask("What is the deadline?")
+    assert "June" in a.answer and len(calls) == len(llm.calls) == 2
+    assert a.citations[0].chunk_id == "b"
+
+
+def test_switch_and_reset(service, pdfs):
+    ids = [service.upload(pdfs[k].read_bytes(), pdfs[k].name)["doc_id"] for k in ["education", "policy_a"]]
+    service.ask("What is the scholarship eligibility?", [ids[0]])
+    assert service.conversation("default").turns
+    a = service.ask("What about it?", [ids[1]])
+    assert a["retrieval_debug"]["decision"] == "ambiguous_question"
+    assert not service.conversation("default").turns
+    service.reset_conversation("default")
+    assert not service.conversation("default").turns
+
+
+def test_empty_selection_never_broadens(service, pdfs):
+    service.upload(pdfs["annual_report"].read_bytes(), "report.pdf")
+    assert not service.chat("Show tables", [], action="tables")["tables"]
+    assert not service.ask("How many employees?", [])["evidence"]
+
+
+def test_app_table_and_new_chat(service, pdfs):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[2] / "app.py"), default_timeout=45).run()
+    at.session_state["client"].upload(pdfs["annual_report"].read_bytes(), "sample.pdf")
+    at.run()
+    at.button(key="act_Extract Table").click().run()
+    assert not at.exception and at.session_state["messages"][-1]["data"]["tables"]
+    next(b for b in at.button if "New conversation" in b.label).click().run()
+    assert not at.exception and not at.session_state["messages"]

@@ -28,7 +28,7 @@ from docwise.config import get_settings
 from docwise.generation.llm import LLMError, LLMProvider, get_llm_or_fallback
 from docwise.generation.prompts import CALC_PLAN, INSUFFICIENT, REWRITE, SYSTEM_QA, SYSTEM_SUMMARY, format_sources, qa_prompt
 from docwise.ingestion.pdf_parser import render_page_png
-from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, calculate
+from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, calculate, calculate_steps
 from docwise.reranking.cross_encoder import get_reranker
 from docwise.retrieval.context import enrich, merge, quoted_span, reformulate
 from docwise.retrieval.retriever import HybridRetriever
@@ -143,7 +143,7 @@ class DocWiseEngine:
 
     def _calculation(self, question: str, evidence: list[RetrievedChunk]) -> tuple[Optional[dict], list[str]]:
         spec = intent(question)
-        if not CALC_HINT.search(question) or not self.llm.is_live or (spec and len(spec[1])==1):
+        if not CALC_HINT.search(question) or not self.llm.is_live or (spec and len(spec[1])==1 and not re.search(r"ratio|margin|sum|average",question,re.I)):
             return None, []
         try:
             r = self.llm.generate(CALC_PLAN.format(ops=", ".join(sorted(OPERATIONS)), question=question,
@@ -151,14 +151,17 @@ class DocWiseEngine:
             plan = r.json()
         except (LLMError, ValueError):
             return None, ["Calculation planning failed. Only directly supported facts can be returned."]
-        if not plan.get("needs_calculation"):
+        if not isinstance(plan,dict) or not plan.get("needs_calculation"):
             return None, []
         try:
             ops = [Operand(label=str(o.get("label", "")), value=float(o["value"]), unit=str(o.get("unit") or ""),
                            source_id=str(o.get("source_id") or "")) for o in plan.get("operands", [])]
             ev = {f"S{i}": rc.chunk.text for i, rc in enumerate(evidence, 1)}
-            res = calculate(plan.get("operation", ""), ops, evidence=ev, years=plan.get("years"))
-        except (CalculationError, KeyError, TypeError, ValueError):
+            if plan.get("operation")=="steps":
+                res=calculate_steps(ops,plan.get("steps"),ev)
+            else:
+                res = calculate(plan.get("operation", ""), ops, evidence=ev, years=plan.get("years"))
+        except (ArithmeticError, AttributeError, CalculationError, KeyError, TypeError, ValueError):
             return None, ["Calculation rejected because the proposed inputs were invalid."]
         warn = list(res.warnings)
         if not res.verified_operands:

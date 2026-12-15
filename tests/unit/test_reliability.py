@@ -76,3 +76,18 @@ def test_unlisted_metrics(statement, query, reference):
     assert not statement.llm.calls
     if a.calculation:
         assert a.calculation["verified_operands"]
+
+
+def test_multi_step_with_provenance():
+    from docwise.reasoning.numeric import calculate_steps
+
+    evidence = {"S1": "Income $100", "S2": "Expenses $40"}
+    operands = [Operand("Income", 100, "$", "S1"), Operand("Expense", 40, "$", "S2")]
+    steps = [dict(operation="difference", inputs=[1, 0]), dict(operation="profit_margin", inputs=[2, 0])]
+    result = calculate_steps(operands, steps, evidence)
+    assert result.result == 60 and result.verified_operands and "→" in result.calculation
+    assert [o.source_id for o in result.operands] == ["S1", "S2"]
+    with pytest.raises(CalculationError):
+        calculate_steps(operands, steps, {"S1": "Income $100"})
+    with pytest.raises(CalculationError):
+        calculate_steps(operands, [dict(operation="sum", inputs=[0, 1, 2])], evidence)

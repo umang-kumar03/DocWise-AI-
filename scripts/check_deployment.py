@@ -9,7 +9,7 @@ from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
 from websockets.sync.client import connect
 
 PUBLIC = "https://fiaezu2sbz3cud8jjk83ax.streamlit.app"
-MARKER = "Grounding revision 2"
+MARKER = "Grounding revision 3"
 
 
 def check(base):
@@ -47,7 +47,7 @@ if __name__ == "__main__":
         if attempt:
             time.sleep(25)
         try:
-            if check("http://127.0.0.1:8512" if local else PUBLIC):
+            if check("http://127.0.0.1:8513" if local else PUBLIC):
                 print("::notice::App healthy and grounding revision 2 rendered successfully")
                 sys.exit(0)
             print("::warning::App did not render the expected revision")

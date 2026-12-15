@@ -349,3 +349,38 @@ def execute_finqa_program(program: str, table: Optional[list[list[str]]] = None)
             raise CalculationError(f"unknown op {op}")
         results.append(r)
     return results[-1]
+
+
+def calculate_steps(operands: list[Operand], steps: list[dict], evidence: dict[str, str]) -> CalculationResult:
+    """Execute a short acyclic plan of references, never arbitrary expressions."""
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 4 or not 1 <= len(operands) <= 12:
+        raise CalculationError("invalid plan size")
+    # Check every leaf before building any intermediate value.
+    for op in operands:
+        if not calculate("sum", [op], evidence=evidence).verified_operands:
+            raise CalculationError("unverified source operand")
+    pool = list(operands)
+    ancestry = [{i} for i in range(len(pool))]
+    trace, warnings = [], []
+    for step in steps:
+        if not isinstance(step, dict):
+            raise CalculationError("expected a calculation step")
+        refs = step.get("inputs")
+        name = step.get("operation")
+        if not isinstance(refs, list) or not 1 <= len(refs) <= 12 or any(
+            type(i) is not int or i < 0 or i >= len(pool) for i in refs
+        ):
+            raise CalculationError("invalid operand reference")
+        if name not in {"sum", "difference", "average", "percentage_change", "ratio", "profit_margin", "maximum", "minimum"}:
+            raise CalculationError("unsupported composition")
+        result = calculate(name, [pool[i] for i in refs])
+        if not math.isfinite(result.result):
+            raise CalculationError("non-finite intermediate")
+        trace.append(result.calculation)
+        warnings.extend(result.warnings)
+        ancestry.append(set.union(*(ancestry[i] for i in refs)) | {len(pool)})
+        pool.append(Operand(f"step {len(trace)}", result.result, result.result_unit))
+    if len(ancestry[-1]) != len(pool):
+        raise CalculationError("unused operands or disconnected steps")
+    return CalculationResult("steps", operands, result.result, result.result_unit, result.formula,
+                             " → ".join(trace), True, warnings)
