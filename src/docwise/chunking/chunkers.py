@@ -105,12 +105,17 @@ def table_chunks(doc: ParsedDocument, tc: TokenCounter, rows_per_chunk: int, max
 def visual_chunks(doc: ParsedDocument, tc: TokenCounter) -> list[Chunk]:
     out = []
     for p in doc.pages:
-        if p.visual_description:
-            text = f"Visual content on page {p.page}: {p.visual_description}"
+        if p.visual_description or p.is_visual:
+            # Preserve an addressable page even with visual generation disabled.
+            caption = next((line for line in p.text.splitlines()
+                            if re.search(r"\b(?:fig(?:ure)?|graph|chart|diagram)\b", line, re.I)), "")
+            body = p.visual_description or caption or p.text.strip()[:400] or "Image without searchable text"
+            text = f"Visual content on page {p.page}: {body}"
             out.append(Chunk(chunk_id=_mk_id(doc.doc_id, "v", p.page), doc_id=doc.doc_id, filename=doc.filename,
                              text=text, page_start=p.page, page_end=p.page, content_type="visual",
                              image_ref=f"page:{p.page}", n_tokens=tc.count(text),
-                             metadata={"visual_reason": p.visual_reason}))
+                             metadata={"visual_reason": p.visual_reason, "ocr": p.ocr_used, "caption": caption[:300],
+                                       "described": bool(p.visual_description)}))
     return out
 
 

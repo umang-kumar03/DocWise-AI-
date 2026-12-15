@@ -59,6 +59,8 @@ def strip_lines(text: str, keys: set[str]) -> str:
 def clean_document(doc: ParsedDocument, header_footer_min_ratio: float = 0.5) -> ParsedDocument:
     """Clean a parsed document in place (page text + block text) and return it."""
     keys = detect_repeated_lines([p.text for p in doc.pages], header_footer_min_ratio)
+    # Variable measurements can look like page furniture after digit masking.
+    keys = {k for k in keys if "#" not in k or re.fullmatch(r"(?:page )?#(?: of #)?", k)}
     # explicit page labels ("Page 3", "3 of 10") are removed; bare numbers are kept (chart labels, table values)
     for p in doc.pages:
         new_blocks = []

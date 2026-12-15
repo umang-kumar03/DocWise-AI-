@@ -80,7 +80,7 @@ class DocWiseService:
     def chat(self, message: str, doc_ids: Optional[list[str]] = None, conv_id: str = "default",
              action: Optional[str] = None) -> dict:
         """Single entry for the chat box: routes to QA / summary / compare / graph / tables."""
-        ids = set(doc_ids) if doc_ids else None
+        ids = set(doc_ids) if doc_ids is not None else None
         conv = self.conversation(conv_id)
         task = action or self.engine.route(message)
         if task == "summarize":

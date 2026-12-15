@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from docwise.preprocessing.tables import SCALE_WORDS
-from docwise.reasoning.claims import operand_supported, CURRENCY, MONEY
+from docwise.reasoning.claims import CURRENCY, MONEY, operand_supported
 
 
 class CalculationError(ValueError):

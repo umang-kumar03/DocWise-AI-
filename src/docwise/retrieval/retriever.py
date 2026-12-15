@@ -58,7 +58,7 @@ class ChunkCorpus:
         return self
 
     def mask(self, doc_ids: Optional[set[str]]) -> Optional[np.ndarray]:
-        if not doc_ids:
+        if doc_ids is None or (doc_ids and all(c.doc_id in doc_ids for c in self.chunks)):
             return None
         return np.array([c.doc_id in doc_ids for c in self.chunks], dtype=bool)
 

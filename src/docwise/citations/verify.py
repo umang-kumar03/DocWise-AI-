@@ -4,20 +4,23 @@
 * Each cited sentence gets a deterministic lexical-support score: the share of its content words
   (numbers included) that occur in the cited source text. Low support is flagged, not hidden.
 """
+
 from __future__ import annotations
 
 import re
-from decimal import Decimal
-from docwise.reasoning.claims import amounts, contextual_source, semantic, row_key, MONEY, SCALES
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from docwise.preprocessing.tables import table_to_text  # noqa: F401  (re-export convenience)
+from docwise.reasoning.claims import MONEY, SCALES, amounts, contextual_source, row_key, semantic
 from docwise.types import Citation, RetrievedChunk
 
 CITE_RE = re.compile(r"\[(S\d+)\]")
 _WORD = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
-_STOP = set("the a an and or of to in on for with by from is are was were be been this that these those it its as at "
-            "which who what how not no yes than then there their they them also into such can may will would".split())
+_STOP = set(
+    "the a an and or of to in on for with by from is are was were be been this that these those it its as at "
+    "which who what how not no yes than then there their they them also into such can may will would".split()
+)
 
 
 @dataclass
@@ -41,9 +44,16 @@ class CitationReport:
         return sum(s) / len(s) if s else 0.0
 
     def to_dict(self) -> dict:
-        return {"uncited_numbers": self.uncited_numbers, "cited_ids": self.cited_ids, "valid_ids": self.valid_ids, "invalid_ids": self.invalid_ids,
-                "uncited_sentences": self.uncited_sentences, "citation_accuracy": round(self.citation_accuracy, 3),
-                "mean_lexical_support": round(self.mean_support, 3), "sentence_support": self.sentence_support}
+        return {
+            "uncited_numbers": self.uncited_numbers,
+            "cited_ids": self.cited_ids,
+            "valid_ids": self.valid_ids,
+            "invalid_ids": self.invalid_ids,
+            "uncited_sentences": self.uncited_sentences,
+            "citation_accuracy": round(self.citation_accuracy, 3),
+            "mean_lexical_support": round(self.mean_support, 3),
+            "sentence_support": self.sentence_support,
+        }
 
 
 def _content_words(t: str) -> set[str]:
@@ -55,7 +65,7 @@ def _derived(claim, calc, ids):
         return False
     if not calc.get("operands") or not all(o["source_id"] in ids for o in calc["operands"]):
         return False
-    unit = calc['result_unit']
+    unit = calc["result_unit"]
     currency = re.search(rf"(?<!\w)(?:{MONEY})(?!\w)", unit, re.I)
     scale = re.search(rf"\b(?:{SCALES}|percent)\b|%", unit, re.I)
     result = next(amounts(f"{currency[0] if currency else ''}{Decimal(str(calc['result'])):f} {scale[0] if scale else ''}"))
@@ -63,8 +73,10 @@ def _derived(claim, calc, ids):
         return False
     # Only allow rounding to the precision actually displayed.
     return result.value == claim.value or (
-        claim.percent and claim.value.as_tuple().exponent <= -2
-        and round(result.value, -claim.value.as_tuple().exponent) == claim.value)
+        claim.percent
+        and claim.value.as_tuple().exponent <= -2
+        and round(result.value, -claim.value.as_tuple().exponent) == claim.value
+    )
 
 
 def bind_formula(text, calculation, evidence):
@@ -78,8 +90,7 @@ def bind_formula(text, calculation, evidence):
     if not ids or not valid.issuperset(ids):
         return text
     markers = " ".join(f"[{sid}]" for sid in ids)
-    return re.sub(r"(?<![\d.])" + re.escape(formula) + r"(?=[.!?](?:\s|$)|$)",
-                  lambda m: f"{m[0]} {markers}", text)
+    return re.sub(r"(?<![\d.])" + re.escape(formula) + r"(?=[.!?](?:\s|$)|$)", lambda m: f"{m[0]} {markers}", text)
 
 
 def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=None) -> CitationReport:
@@ -119,11 +130,31 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=No
         for t in texts:
             if metric:
                 t = contextual_source(t, metric, years)
+            # Keep dates and figures in the same local proposition when a
+            # source mentions multiple periods. Never pool unrelated years.
+            if len(years) == 1 and len(set(re.findall(r"\b(?:19|20)\d{2}\b", t))) > 1:
+                relevant = []
+                for segment in re.split(r"(?<=[.!?])\s+|[;\n]", t):
+                    if years[0] not in segment:
+                        continue
+                    if len(set(re.findall(r"\b(?:19|20)\d{2}\b", segment))) > 1:
+                        relevant.extend(
+                            part for part in re.split(r"\s+(?:and|versus|vs|to)\s+", segment) if years[0] in part
+                        )
+                    else:
+                        relevant.append(segment)
+                t = "\n".join(relevant)
             sources.extend(amounts(t))
         calc = calculation or {}
         equation = calc.get("calculation")
-        if (equation and equation in claim and calc.get("used") and calc.get("verified_operands")
-                and calc.get("operands") and all(o["source_id"] in ids for o in calc["operands"])):
+        if (
+            equation
+            and equation in claim
+            and calc.get("used")
+            and calc.get("verified_operands")
+            and calc.get("operands")
+            and all(o["source_id"] in ids for o in calc["operands"])
+        ):
             # Operators, constants and unscaled operand literals belong to the
             # exact Python equation. Check every other number independently.
             claim = claim.replace(equation, " ")
@@ -134,11 +165,37 @@ def verify_citations(answer: str, evidence: list[RetrievedChunk], calculation=No
                 derived.append(number.raw)
             elif not any(a.supports(number) for a in sources):
                 missing.append(number.raw)
+        # Keep a unit-independent semantic score separate from lexical overlap.
+        # It is diagnostic: a paraphrase alone is not a reason for refusal.
         lexical = len(words & src) / len(words) if words else 0.0
-        support.append({"missing_numbers": missing, "verified_results": derived,
-                        "sentence": s[:200], "sources": ids, "support": round(lexical, 3)})
-    return CitationReport(cited_ids=uniq, valid_ids=valid, invalid_ids=invalid, uncited_sentences=uncited,
-                          sentence_support=support, uncited_numbers=uncited_numbers)
+        conflict = False
+        if metric and re.search(r"\b(?:revenue|sales|income|profit|assets)\b", metric):
+            conflict = bool(
+                any(semantic(t) for t in texts)
+                and not any(
+                    semantic(line) == metric or row_key(line.split("|")[0]) == metric
+                    for t in texts
+                    for line in re.split(r"(?<=[.!?])\s+|\n", t)
+                )
+            )
+        support.append(
+            {
+                "context_conflict": conflict,
+                "missing_numbers": missing,
+                "verified_results": derived,
+                "sentence": s[:200],
+                "sources": ids,
+                "support": round(lexical, 3),
+            }
+        )
+    return CitationReport(
+        cited_ids=uniq,
+        valid_ids=valid,
+        invalid_ids=invalid,
+        uncited_sentences=uncited,
+        sentence_support=support,
+        uncited_numbers=uncited_numbers,
+    )
 
 
 def strip_invalid_citations(answer: str, report: CitationReport) -> str:
@@ -154,8 +211,38 @@ def build_citations(evidence: list[RetrievedChunk], ids: list[str], excerpt_char
         if not 0 <= i < len(evidence):
             continue
         c = evidence[i].chunk
-        out.append(Citation(source_id=sid, doc_id=c.doc_id, filename=c.filename, page_start=c.page_start,
-                            page_end=c.page_end, content_type=c.content_type, excerpt=c.text[:excerpt_chars],
-                            chunk_id=c.chunk_id, image_ref=c.image_ref or (f"page:{c.page_start}"),
-                            table_markdown=None))
+        out.append(
+            Citation(
+                source_id=sid,
+                doc_id=c.doc_id,
+                filename=c.filename,
+                page_start=c.page_start,
+                page_end=c.page_end,
+                content_type=c.content_type,
+                excerpt=c.text[:excerpt_chars],
+                chunk_id=c.chunk_id,
+                image_ref=c.image_ref or (f"page:{c.page_start}"),
+                table_markdown=None,
+            )
+        )
     return out
+
+
+def supported_subset(text, evidence, calculation):
+    """Recover independently cited sentences only. Never rewrite claim text."""
+    kept = []
+    for part in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if not CITE_RE.search(part) or len(part) > 2000:
+            continue
+        report = verify_citations(part, evidence, calculation)
+        if (
+            not report.valid_ids
+            or report.invalid_ids
+            or report.uncited_sentences
+            or not report.sentence_support
+            or any(r["missing_numbers"] or r["context_conflict"] for r in report.sentence_support)
+        ):
+            continue
+        if all(r["support"] > 0 or r["verified_results"] for r in report.sentence_support):
+            kept.append(part)
+    return " ".join(kept)

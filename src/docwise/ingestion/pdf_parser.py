@@ -73,6 +73,46 @@ def _bbox_overlap_ratio(inner, outer) -> float:
     return ((x1 - x0) * (y1 - y0)) / area if area > 0 else 0.0
 
 
+def column_order(blocks, width):
+    """Reorder only runs with an empty central gutter and overlapping columns."""
+    result, run = [], []
+
+    def flush():
+        left = [b for b in run if b["bbox"][2] < width/2]
+        right = [b for b in run if b["bbox"][0] > width/2]
+        if (len(left) >= 2 and len(right) >= 2 and
+                all(len(b["text"].split()) >= 5 for b in run) and
+                max(min(b["bbox"][1] for b in col) for col in (left,right)) <
+                min(max(b["bbox"][3] for b in col) for col in (left,right))):
+            for col in (left, right):
+                result.extend(sorted(col,key=lambda b:b["bbox"][1]))
+        else:
+            result.extend(run)
+        run.clear()
+
+    for block in blocks:
+        if block["bbox"][0] <= width/2 <= block["bbox"][2]:
+            flush()
+            result.append(block)
+        else:
+            run.append(block)
+    flush()
+    return result
+
+
+def link_continuations(pages):
+    for prev, page in zip(pages, pages[1:]):
+        if not prev.tables or not page.tables:
+            continue
+        a, b = prev.tables[-1], page.tables[0]
+        if (len(a.header) > 1 and a.header == b.header and any(a.header)
+                and re.search(r"\bcontinu(?:ed|ation)\b", b.caption, re.I)
+                and (not b.units or a.units == b.units)):
+            b.units = b.units or a.units
+            if a.caption and a.caption not in b.caption:
+                b.caption = f"{a.caption} — {b.caption}"
+
+
 class PDFParser:
     def __init__(self, ocr_enabled: bool = True, ocr_min_chars: int = 40, ocr_language: str = "eng",
                  visual_min_drawings: int = 25, visual_min_image_area: float = 0.12,
@@ -126,6 +166,7 @@ class PDFParser:
             n_pages = doc.page_count
         finally:
             doc.close()
+        link_continuations(pages)
         empty = sum(1 for p in pages if len(p.text.strip()) < self.ocr_min_chars)
         if empty and not self.ocr_enabled:
             warnings.append(f"{empty} page(s) have little or no text layer and OCR is unavailable")
@@ -172,6 +213,8 @@ class PDFParser:
             size = statistics.median(fsz) if fsz else 0
             sizes.append(size)
             blocks.append({"text": text, "bbox": bbox, "font_size": round(size, 1), "bold": bold})
+        if not tables:
+            blocks = column_order(blocks, page.rect.width)
         body = statistics.median(sizes) if sizes else 0
         for blk in blocks:
             short = len(blk["text"]) < 120 and "\n" not in blk["text"].strip()
@@ -201,7 +244,7 @@ class PDFParser:
         img_area = sum(i.area_ratio for i in images)
         has_fig_caption = bool(FIGURE_HINT.search(text))
         reasons = []
-        if img_area >= self.visual_min_image_area and not ocr_used:
+        if img_area >= self.visual_min_image_area and (not ocr_used or has_fig_caption):
             reasons.append(f"raster images cover {img_area:.0%} of page")
         if n_draw >= self.visual_min_drawings and (has_fig_caption or n_draw >= self.visual_min_drawings * 4):
             reasons.append(f"{n_draw} vector drawings" + (" + figure caption" if has_fig_caption else ""))
@@ -226,11 +269,11 @@ class PDFParser:
             header: list[str] = []
             try:
                 hdr = tab.header
-                if hdr and hdr.names and not getattr(hdr, "external", False):
+                if hdr and hdr.names and len(hdr.names) == len(rows[0]) and any(hdr.names):
                     header = [_clean_cell(h) for h in hdr.names]
             except Exception:  # noqa: BLE001
                 header = []
-            if header and rows and [c for c in rows[0]] == header:
+            if header and rows and not getattr(hdr, "external", False) and rows[0] == header:
                 rows = rows[1:]
             if not header:
                 header, rows = rows[0], rows[1:]
