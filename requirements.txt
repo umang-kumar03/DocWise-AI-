@@ -20,5 +20,7 @@ python-multipart>=0.0.9
 PyYAML>=6.0
 python-dotenv>=1.0
 requests>=2.31
-streamlit>=1.50
+# Match the deployed browser smoke test on supported Python runtimes.
+streamlit==1.68.0; python_version >= "3.11"
+streamlit>=1.50; python_version < "3.11"
 pyarrow>=15
