@@ -122,11 +122,13 @@ with st.sidebar:
             st.rerun()
     with st.expander("About Project"):
         info = client.llm_info
+        engine = getattr(getattr(client, "svc", None), "engine", None)
+        revision = getattr(engine, "grounding_revision", "unknown")
         st.caption("Hybrid RAG: PyMuPDF parsing → structure-aware chunking → MiniLM/BGE embeddings + FAISS, BM25 → "
                    "Reciprocal Rank Fusion → cross-encoder reranking → safe Python calculator → Gemini Flash answer "
                    "with verified citations. Pretrained models only; new PDFs need no retraining.")
         st.caption(f"LLM: {info['provider']} · {info['model']} · {'live' if info['live'] else 'offline mode'} · "
-                   f"mode: {client.mode} · Grounding revision 4")
+                   f"mode: {client.mode} · Grounding revision {revision}")
         st.caption("Privacy: text and selected page images of your documents are sent to the configured LLM provider.")
         ss.show_tech = st.toggle("Show technical evidence view", value=ss.get("show_tech", False))
 

@@ -39,7 +39,9 @@ def exercise(frame):
         box = frame.get_by_placeholder("Ask a question about the selected documents…")
         box.fill("What about 2023?", timeout=135000)
         stage = "clarification"
-        box.press("Enter")
+        frame.locator('[data-testid="stChatInputSubmitButton"]').click(timeout=10000)
+        frame.locator('[data-testid="stChatMessage"]').first.wait_for(timeout=15000)
+        stage = "clarification response"
         frame.get_by_text("Which subject and document should I use?", exact=True).first.wait_for(timeout=25000)
         stage = "table extraction"
         frame.get_by_role("button", name="Extract Table", exact=True).click()
@@ -49,6 +51,10 @@ def exercise(frame):
     except Error:
         body = frame.locator("body").inner_text(timeout=3000)
         for label in [
+            "Retrieving evidence",
+            "sufficient information",
+            "Traceback",
+            "Processing",
             "processing failed",
             "failed",
             "Select at least one",
@@ -87,7 +93,7 @@ def verify(page, url):
                         frame.get_by_text("About Project", exact=True).first.click(timeout=2500)
                     frame.get_by_text(MARKER, exact=False).first.wait_for(state="visible", timeout=5000)
                     if urlsplit(page.url).hostname == host:
-                        print("::notice::DocWise rendered Grounding revision 4")
+                        print("::notice::DocWise rendered Grounding revision 5")
                         return exercise(frame)
                 for label, pattern in [
                     ("sign-in", r"sign in|log in|continue with github"),

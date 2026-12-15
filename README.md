@@ -11,7 +11,7 @@ No model is trained or fine-tuned. Pretrained encoders, a cross-encoder and Gemi
 
 **Validation status** · [Live validation](docs/live_validation.md) · [Offline test log](experiments/cloud/pytest_offline.txt) · [Offline CI](https://github.com/umang-kumar03/DocWise-AI-/actions) · [Interview guide](docs/interview_preparation.md)
 
-The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. Gemini 3.1 Flash-Lite passed text and image checks. A limited BM25 pilot completed 34 of 37 primary cases. Public Streamlit deployment remains pending. New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
+The local Streamlit and FastAPI demos work with keyword retrieval and extractive answers. Gemini 3.1 Flash-Lite passed text and image checks. A limited BM25 pilot completed 34 of 37 primary cases. [Open DocWise AI](https://fiaezu2sbz3cud8jjk83ax.streamlit.app/) · [Reliability results and limitations](docs/reliability.md). New PDFs are parsed and indexed using frozen models. The index changes with each upload while model weights stay fixed.
 
 ![Local Streamlit demo showing a quoted answer from a synthetic report](docs/screenshots/cloud_answer.png)
 
@@ -177,7 +177,7 @@ See [docs/limitations.md](docs/limitations.md). Most important: no live-LLM expe
 environment, real-world questions are not human-verified, and the gate threshold was calibrated on research papers.
 
 ## Deployment
-Deployment is pending. See [cloud setup and usage limits](docs/cloud_validation.md). The optional `Dockerfile` was written but **not built or tested**.
+See [cloud setup and usage limits](docs/cloud_validation.md). The optional `Dockerfile` was written but **not built or tested**.
 
 ## Future work
 Live Gemini evaluation (answers, faithfulness, ChartQA, multimodal ablation); human verification of the real-world
