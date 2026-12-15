@@ -1,0 +1,28 @@
+{
+  "before": {
+    "attempts": 5,
+    "input": 11682,
+    "output": 121,
+    "median_ms": 4050.6499999999996
+  },
+  "after": {
+    "attempts": 5,
+    "input": 11867,
+    "output": 133,
+    "median_ms": 3916.6176689999393
+  },
+  "chart_text": {
+    "n": 5,
+    "correct": 3,
+    "input": 868,
+    "output": 16,
+    "median_ms": 4650.007082999764
+  },
+  "chart_image": {
+    "n": 5,
+    "correct": 4,
+    "input": 6275,
+    "output": 17,
+    "median_ms": 2487.041522999789
+  }
+}

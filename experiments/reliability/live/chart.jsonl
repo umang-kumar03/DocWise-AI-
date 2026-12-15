@@ -1,0 +1,10 @@
+{"index": 2163, "image": false, "gold": "84", "model": "gemini-3.1-flash-lite", "answer": "84%", "ok": 1.0, "ms": 1521.6773530000864, "input": 127, "output": 3}
+{"index": 2163, "image": true, "gold": "84", "model": "gemini-3.1-flash-lite", "answer": "84%", "ok": 1.0, "ms": 6071.648194000318, "input": 1207, "output": 3}
+{"index": 1643, "image": false, "gold": "20354", "model": "gemini-3.1-flash-lite", "answer": "26421", "ok": 0.0, "ms": 7924.5253710000725, "input": 177, "output": 5}
+{"index": 1643, "image": true, "gold": "20354", "model": "gemini-3.1-flash-lite", "answer": "20 354", "ok": 0.0, "ms": 2433.3440929999597, "input": 1257, "output": 6}
+{"index": 587, "image": false, "gold": "3", "model": "gemini-3.1-flash-lite", "answer": "0", "ok": 0.0, "ms": 4650.007082999764, "input": 164, "output": 1}
+{"index": 587, "image": true, "gold": "3", "model": "gemini-3.1-flash-lite", "answer": "3", "ok": 1.0, "ms": 3895.4097969999566, "input": 1239, "output": 1}
+{"index": 900, "image": false, "gold": "2015", "model": "gemini-3.1-flash-lite", "answer": "2015", "ok": 1.0, "ms": 11786.928158000137, "input": 273, "output": 4}
+{"index": 900, "image": true, "gold": "2015", "model": "gemini-3.1-flash-lite", "answer": "2015", "ok": 1.0, "ms": 2487.041522999789, "input": 1353, "output": 4}
+{"index": 556, "image": false, "gold": "42", "model": "gemini-3.1-flash-lite", "answer": "42%", "ok": 1.0, "ms": 3941.9114960001025, "input": 127, "output": 3}
+{"index": 556, "image": true, "gold": "42", "model": "gemini-3.1-flash-lite", "answer": "42%", "ok": 1.0, "ms": 1401.8610560001434, "input": 1219, "output": 3}

@@ -1,0 +1,7 @@
+RESULT What was Apple's actual revenue in 2035? The uploaded documents do not contain sufficient information to answer this question reliably. insufficient_evidence [] insufficient_document_evidence
+RESULT What was Apple's total revenue in 2024? Total net sales in 2024 was $391,035 million [S1]. answered [50] answered
+RESULT What was Apple's operating income in 2024? Operating income in 2024 was $123,216 million [S1]. answered [50] answered
+RESULT What about 2023? Operating income in 2023 was $114,301 million [S1]. answered [50] answered
+RESULT Calculate operating income growth from 2023 to 2024. Operating income growth from 2023 to 2024 was 7.80% [S1]. answered [50] answered
+RESULT What was Apple's net income in 2024? Net income in 2024 was $93,736 million [S1]. answered [50] answered
+RESULT Calculate revenue growth from 2023 to 2024. Total net sales growth from 2023 to 2024 was 2.02% [S1]. answered [50] answered

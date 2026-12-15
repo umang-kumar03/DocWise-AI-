@@ -114,3 +114,48 @@ def test_app_table_and_new_chat(service, pdfs):
     assert not at.exception and at.session_state["messages"][-1]["data"]["tables"]
     next(b for b in at.button if "New conversation" in b.label).click().run()
     assert not at.exception and not at.session_state["messages"]
+
+
+def test_scan_when_supported():
+    import pymupdf
+    from docwise.ingestion.pdf_parser import PDFParser, tesseract_available, _tessdata_dir
+
+    if not tesseract_available() or not _tessdata_dir() or not (Path(_tessdata_dir()) / "eng.traineddata").exists():
+        pytest.skip("English OCR data unavailable")
+    with pymupdf.open() as source, pymupdf.open() as scan:
+        p = source.new_page(width=420, height=168)
+        p.insert_text((28, 76), "Visitor permit expires in June", fontsize=22)
+        png = p.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")
+        page = scan.new_page(width=420, height=168)
+        page.insert_image(page.rect, stream=png)
+        doc = PDFParser(ocr_enabled=True).parse(scan.tobytes())
+        assert doc.pages[0].ocr_used and "permit" in doc.pages[0].text.lower()
+
+
+def test_year_follow_up_does_not_reuse_failed_question(service):
+    conv = Conversation()
+    conv.add("user", "What was net profit in 2020?")
+    conv.add("assistant", "See page 4.")
+    assert service.engine._rewrite("What about 2021?", conv) == "What was net profit in 2021?"
+
+
+def test_section_summary_retains_evidence(service, pdfs):
+    service.upload(pdfs["education"].read_bytes(), "lesson.pdf")
+    summary = service.summarize(kind="section", section="scholarship eligibility")
+    assert summary["status"] == "answered" and summary["citations"]
+    assert all(c["filename"] == "lesson.pdf" for c in summary["citations"])
+
+
+def test_scoped_table_label_and_category(service):
+    from docwise.retrieval.statements import explicit_rows
+
+    page = PageContent(
+        1,
+        "",
+        tables=[
+            TableData("t", 1, ["Equipment", "2021", "2020"], [["Meters", "25", "22"], ["Sensors", "138", "127"]]),
+            TableData("m", 1, ["Equipment", "2021", "2021"], [["Meters", "77", "100"]]),
+        ],
+    )
+    rows = list(explicit_rows(SimpleNamespace(pages=[page])))
+    assert len(rows) == 2 and rows[1][4] == "sensors" and rows[1][-1]["2020"] == 127
