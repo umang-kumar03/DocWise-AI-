@@ -14,6 +14,8 @@ from typing import Callable, Optional
 from docwise.config import PROJECT_ROOT, get_settings
 from docwise.generation.llm import LLMProvider, get_llm_or_fallback
 from docwise.multimodal.visual import VisualCache, analyse_visual_pages
+from docwise.multimodal.inventory import catalog
+from docwise.pipeline.routing import plan,split_tasks,combine,localize
 from docwise.pipeline.engine import Conversation, DocWiseEngine
 from docwise.storage.workspace import Workspace
 
@@ -80,12 +82,29 @@ class DocWiseService:
     def chat(self, message: str, doc_ids: Optional[list[str]] = None, conv_id: str = "default",
              action: Optional[str] = None) -> dict:
         """Single entry for the chat box: routes to QA / summary / compare / graph / tables."""
-        ids = set(doc_ids) if doc_ids is not None else None
-        conv = self.conversation(conv_id)
-        task = action or self.engine.route(message)
+        ids = self.ws.indexed_doc_ids()
+        if doc_ids is not None:ids &= set(doc_ids)
+        plans=split_tasks(message,len(ids)) if not action else [plan(message,len(ids))]
+        parts=[]
+        for item in plans:
+            task=action or item.task
+            if action=="qa" and item.task in {"inventory","metadata","graph","summarize","caption_search"}:task=item.task
+            out=self._execute(item.query,ids,conv_id,task)
+            out["question"]=message
+            out.setdefault("retrieval_debug",{}).update(language=item.language,normalized_query=item.query,route=task)
+            localize(out,item.language,self.llm)
+            parts.append(out)
+        return parts[0] if len(parts)==1 else combine(parts,message)
+
+    def _execute(self,message,ids,conv_id,task):
+        conv=self.conversation(conv_id)
+        if conv.selection is not None and conv.selection!=frozenset(ids):conv.turns.clear()
+        conv.selection=frozenset(ids)
         if task == "summarize":
             kind, section = self.engine.summary_kind(message)
             out = self.engine.summarize(ids, kind=kind, section=section).to_dict()
+        elif task in {"metadata","inventory","caption_search"}:
+            out=catalog(self.ws,ids,task,message).to_dict()
         elif task == "compare":
             out = self.engine.compare(message, ids).to_dict()
         elif task == "graph":
@@ -94,11 +113,11 @@ class DocWiseService:
             targets = list(self.ws.indexed_doc_ids() if ids is None else ids & self.ws.indexed_doc_ids())
             tables = []
             for d in targets:
-                for t in self.engine.extract_tables(d, query="" if action=="tables" else message, limit=5):
+                for t in self.engine.extract_tables(d, query="", limit=sum(len(p.tables) for p in self.ws.docs[d].pages)):
                     tables.append({**t, "filename": self.ws.records[d].filename})
             out = {"question": message, "task": "tables", "status": "answered" if tables else "insufficient_evidence",
                    "answer": f"Found {len(tables)} relevant table(s)." if tables else "No tables were detected in the selected documents.",
-                   "tables": tables[:8], "citations": [], "evidence": [], "warnings": [], "timings_ms": {}}
+                   "tables": tables, "citations": [], "evidence": [], "warnings": [], "timings_ms": {}}
         else:
             out = self.engine.ask(message, ids, conv).to_dict()
             task = out["task"]

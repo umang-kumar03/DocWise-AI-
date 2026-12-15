@@ -205,6 +205,108 @@ def headers(table):
     return replace(table, header=combined, rows=table.rows[1:])
 
 
+def dimension_terms(text):
+    """Reusable caption vocabulary. Require both metric and grouping terms."""
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    result = set()
+    for name, group in [
+        ("revenue", {"sales", "revenue", "revenues", "turnover"}),
+        ("product", {"products", "product", "goods"}),
+        ("region", {"geographic", "geographical", "geography", "region", "regions", "territory"}),
+        ("category", {"category", "categories", "class", "classes", "type", "types"}),
+        ("segment", {"segments", "segment", "division", "divisions"}),
+        ("enrollment", {"enrolment", "enrollment", "admissions"}),
+        ("expenses", {"costs", "expenses", "expenditure"}),
+    ]:
+        if group & words:
+            result.add(name)
+    if len(result) > 2:
+        result.discard("category")
+    return result
+
+
+def borderless(ws, d, query, years):
+    """Find repeated aligned number columns beneath a matching topical heading."""
+    import pymupdf
+
+    from docwise.reasoning.claims import SCALES
+    from docwise.retrieval.statements import lines
+
+    terms = dimension_terms(query)
+    if len(terms) < 2 or not hasattr(ws, "pdf_path"):
+        return
+    with pymupdf.open(ws.pdf_path(d)) as pdf:
+        for p in pdf:
+            if not terms <= dimension_terms(p.get_text()):
+                continue
+            ordered = list(lines(p))
+            for i, line in enumerate(ordered):
+                columns = [(x, w) for x, w in line if re.fullmatch(YEAR, w)]
+                if not 2 <= len(columns) <= 8 or len(set(w for _, w in columns)) != len(columns):
+                    continue
+                context = " ".join(w for prior in ordered[max(0, i - 7) : i + 1] for _, w in prior)
+                if not terms <= dimension_terms(context):
+                    continue
+                gap = min(y - x for (x, _), (y, _) in zip(columns, columns[1:]))
+                rows = []
+                symbols = set()
+                for data in ordered[i + 1 : i + 65]:
+                    cells = [(x, w) for x, w in data if w not in "$€£₹"]
+                    label = " ".join(w for _, w in cells[: -len(columns)])
+                    numeric = cells[-len(columns) :]
+                    if (
+                        label
+                        and re.search(r"[a-zA-Z]", label)
+                        and all(
+                            abs(x - center) < gap * 0.48 and re.fullmatch(r"[$€£₹]?[-(]?[\d,]+(?:\.\d+)?[)%]?|[—–-]", w)
+                            for (x, w), (center, _) in zip(numeric, columns)
+                        )
+                    ):
+                        rows.append([label] + [w for _, w in numeric])
+                        symbols.update(set("".join(w for _, w in data)) & set("$€£₹"))
+                    elif rows:
+                        break
+                if len(rows) >= 2 and len(symbols) <= 1:
+                    unit = re.search(rf"\bin (?:{SCALES})\b", context, re.I)
+                    yield TableData(
+                        f"{d}:aligned:{p.number}:{i}",
+                        p.number + 1,
+                        ["Category"] + [w for _, w in columns],
+                        rows,
+                        caption=context[-260:],
+                        units=" ".join([*symbols, unit[0] if unit else ""]).strip(),
+                    )
+
+
+def growth_column(data):
+    """Use chronological order even when the displayed periods run backwards."""
+    from docwise.reasoning.claims import amounts
+
+    header = data["header"]
+    if len(header) != 3 or not all(re.fullmatch(YEAR, h) for h in header[1:]):
+        return ["Growth requires two distinct annual columns"]
+    start, end = sorted([1, 2], key=lambda i: header[i])
+    if header[start] == header[end]:
+        return ["Duplicate periods"]
+    header.append(f"Growth {header[start]}–{header[end]} (%)")
+    missing = []
+    for row in data["rows"]:
+        left, right = [list(amounts(row[k])) for k in (start, end)]
+        if (
+            len(left) == len(right) == 1
+            and left[0].value > 0
+            and not left[0].percent
+            and not right[0].percent
+            and left[0].currency == right[0].currency
+            and all(re.fullmatch(r"[$€£₹]?[-(]?[\d,]+(?:\.\d+)?\)?", row[k]) for k in (start, end))
+        ):
+            row.append(f"{(right[0].value - left[0].value) * 100 / left[0].value:.2f}%")
+        else:
+            missing.append(row[0] + " growth")
+            row.append("Unavailable")
+    return missing
+
+
 def extract(ws, selected, q):
     sec = SECTION.match(q)
     if not sec and not wants_table(q):
@@ -226,7 +328,15 @@ def extract(ws, selected, q):
     )
     if sec:
         return section(a, doc, d, sec[1])
-    years, parts = targets(q)
+    derived = bool(re.search(r"\b(?:growth|percentage change)\b", q, re.I))
+    request = (
+        re.sub(
+            r"(?:,? (?:and|with|including|plus) (?:a )?(?:percentage change|growth)(?: column)?)[.?! ]*$", "", q, flags=re.I
+        )
+        if derived
+        else q
+    )
+    years, parts = targets(request)
     title = STATEMENT.search(q)
     if title:
         if re.search(r"\b(?:complete|entire|full)\b", q, re.I):
@@ -236,20 +346,43 @@ def extract(ws, selected, q):
         return
     candidates = [headers(t) for page in doc.pages for t in page.tables if len(t.header) > 1 and t.rows]
 
+    context = {page.page: " ".join(b["text"] for b in page.blocks if b.get("is_heading")) for page in doc.pages}
+    terms = dimension_terms(q)
+
     def score(t):
         title_hit = bool(title and key(title[0]) in key(t.caption))
-        if title and not title_hit:
+        heading = context.get(t.page, "")
+        if title and not title_hit and not (key(title[0]) in key(heading) and len(t.rows) >= 3):
             return 0
         rows = sum(x is not None for x in positions(t, parts))
         name = bool(parts and key(" ".join(parts)) and key(" ".join(parts)) in key(t.caption))
-        if not (rows or title_hit or name):
+        topic = len(terms) >= 2 and terms <= dimension_terms(t.caption + " " + " ".join(t.header))
+        if not (rows or title or name or topic):
             return 0
-        return 10 * (rows + int(title_hit or name)) + sum(y in t.header for y in years)
+        year_hits = sum(y in t.header for y in years)
+        strength = 0
+        if title:
+            strength += 4 * int(key(title[0]) in key(heading))
+            strength += 3 * int(bool(t.units)) + 2 * int(any(re.fullmatch(YEAR, h) for h in t.header))
+            strength += min(3, len(t.rows) // 5)
+            if re.search(r"see |refer to|index of|contents", t.caption, re.I):
+                strength -= 6
+        return max(0, 10 * (rows + int(title_hit or name or topic)) + year_hits + strength)
 
     ranked = [(score(t), t) for t in candidates]
-    if (title or years) and (not ranked or max(s for s, _ in ranked) < 10 * max(1, len(parts)) + len(years)):
+    covered = bool(parts) and all(
+        any(positions(t, [label])[0] is not None and all(y in t.header for y in years) for t in candidates)
+        for label in parts
+    )
+    if not covered and (title or years) and (not ranked or max(s for s, _ in ranked) < 10 * max(1, len(parts)) + len(years)):
         a.retrieval_debug["retry"] = "coordinate_rows"
         ranked.extend((score(t), t) for t in annual(ws, d))
+    if not any(s for s, _ in ranked) and len(terms) >= 2:
+        a.retrieval_debug["retry"] = "borderless"
+        ranked.extend((score(t), t) for t in borderless(ws, d, q, years))
+    a.retrieval_debug["table_candidates"] = [
+        dict(page=t.page, score=s, rows=len(t.rows), table_id=t.table_id) for s, t in ranked if s
+    ]
     top = max((s for s, _ in ranked), default=0)
     hits = [t for s, t in ranked if s == top and s]
     if not hits and title:
@@ -270,7 +403,8 @@ def extract(ws, selected, q):
     if not hits:
         a.retrieval_debug["decision"] = "structure_not_found"
         return a
-    first = hits[0]
+    hits = list({(tuple(t.header), t.units, tuple(tuple(row) for row in t.rows)): t for t in reversed(hits)}.values())
+    first = min(hits, key=lambda t: t.page)
     group = [first]
     for t in candidates:
         prev = group[-1]
@@ -283,6 +417,20 @@ def extract(ws, selected, q):
             and t.units == prev.units
         ):
             group.append(t)
+    if len(parts) > 1:
+        owners = [
+            [
+                t
+                for score_value, t in ranked
+                if score_value and positions(t, [label])[0] is not None and all(y in t.header for y in years)
+            ]
+            for label in parts
+        ]
+        if all(len(matches) == 1 for matches in owners):
+            group = []
+            for matches in owners:
+                if matches[0] not in group:
+                    group.append(matches[0])
     if any(t not in group for t in hits):
         a.answer = "Multiple tables match. Please specify a more precise caption."
         a.retrieval_debug["decision"] = "ambiguous_table"
@@ -305,6 +453,9 @@ def extract(ws, selected, q):
             continue
         checked += count
         missing += gaps
+        if derived:
+            missing.extend(growth_column(data))
+            a.retrieval_debug["formula"] = "100 × (later − earlier) / earlier"
         data["filename"] = doc.filename
         a.tables.append(data)
         a.evidence.append(
@@ -313,6 +464,15 @@ def extract(ws, selected, q):
     if not checked:
         a.retrieval_debug["decision"] = "insufficient_document_evidence"
         return a
+    if len(a.tables) > 1 and active and len({(tuple(t["header"]), t["units"]) for t in a.tables}) == 1:
+        rows = [[*row, f"[S{i}]"] for i, t in enumerate(a.tables, 1) for row in t["rows"]]
+        a.tables = [
+            dict(
+                a.tables[0], page=None, caption="Combined source rows", rows=rows, header=[*a.tables[0]["header"], "Source"]
+            )
+        ]
+    if ":aligned:" in first.table_id:
+        missing.append("Only the contiguous coordinate-aligned rows are shown")
     if ":annual:" in first.table_id and title:
         missing.append("Only aligned annual rows could be verified. Check the original statement for notes and other rows.")
     if title and ":annual:" in first.table_id:
@@ -321,7 +481,11 @@ def extract(ws, selected, q):
         a.retrieval_debug["source_page"] = first.page
     a.retrieval_debug.update(verified_cells=checked)
     a.answer = "\n\n".join(f"{t['caption']} {t['units']} [S{i}]" for i, t in enumerate(a.tables, 1))
+    if len(a.tables) < len(a.evidence):
+        a.answer = "Combined source rows " + " ".join(f"[S{i}]" for i in range(1, len(a.evidence) + 1))
     a.answer = f"Copied {checked} cells from the source. " + a.answer
+    if derived:
+        a.answer += "\n\nGrowth uses 100 × (later − earlier) / earlier."
     if a.retrieval_debug.get("source_page"):
         original = next((p.text for p in doc.pages if p.page == first.page), "")
         if original:
@@ -335,7 +499,7 @@ def validate_markdown(text, evidence, docs):
     Return None for prose or purely descriptive comparisons. Do not infer a
     transposed grid, a missing source, or a cross-document join.
     """
-    from docwise.citations.verify import CITE_RE
+    from docwise.citations.verify import CITE_RE, concept_words
     from docwise.reasoning.claims import amounts
 
     heading = None
@@ -358,9 +522,9 @@ def validate_markdown(text, evidence, docs):
             continue
         for j, cell in enumerate(cells[1:], 1):
             numbers = list(amounts(plain(cell)))
-            if not numbers:
+            if not plain(cell) or plain(cell).lower() in {"see", "—", "unavailable", "not provided"}:
                 continue
-            if j >= len(heading) or len(numbers) != 1:
+            if j >= len(heading):
                 return False
             refs = CITE_RE.findall(cell) or CITE_RE.findall(line)
             if not refs:
@@ -371,7 +535,28 @@ def validate_markdown(text, evidence, docs):
                 if not 0 <= idx < len(evidence):
                     return False
                 c = evidence[idx].chunk
-                if not c.table_id or c.doc_id not in docs:
+                # A generated comparison may cite prose rather than a grid.
+                # Require a local proposition that binds subject, field, and value.
+                if not c.table_id:
+                    label = plain(cells[0])
+                    field = plain(heading[j])
+                    for line in re.split(r"(?<=[.!?])\s+|\n", c.text):
+                        tokens = concept_words(line)
+                        subject = concept_words(label)
+                        field_words = concept_words(field)
+                        words = concept_words(plain(cell))
+                        bound = label == c.filename or (subject and subject <= tokens)
+                        if (
+                            bound
+                            and (field == c.filename or field_words <= tokens)
+                            and words
+                            and words <= tokens
+                            and all(any(v.supports(n) for v in amounts(line)) for n in numbers)
+                        ):
+                            matched = True
+                            break
+                    continue
+                if c.doc_id not in docs:
                     continue
                 for page in docs[c.doc_id].pages[c.page_start - 1 : c.page_end]:
                     for raw in page.tables:
@@ -386,7 +571,12 @@ def validate_markdown(text, evidence, docs):
                         if not k or len(t.rows[row]) <= k:
                             continue
                         values = list(amounts(t.rows[row][k]))
-                        if len(values) == 1 and values[0].supports(numbers[0]) and numbers[0].supports(values[0]):
+                        if plain(cell) == t.rows[row][k].strip() or (
+                            len(values) == len(numbers) == 1
+                            and values[0].supports(numbers[0])
+                            and numbers[0].supports(values[0])
+                            and not (concept_words(plain(cell)) - concept_words(t.rows[row][k]))
+                        ):
                             matched = True
             if not matched:
                 return False

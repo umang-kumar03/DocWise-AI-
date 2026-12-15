@@ -246,6 +246,9 @@ class PDFParser:
         reasons = []
         if img_area >= self.visual_min_image_area and (not ocr_used or has_fig_caption):
             reasons.append(f"raster images cover {img_area:.0%} of page")
+        labeled=bool(re.search(r"(?im)^\s*(?:fig(?:ure)?\.?|graph|chart|diagram)\s*\d+\s*[:.]",text))
+        if labeled and (images or (n_draw>=3 and not tables)):
+            reasons.append("numbered caption with image or vector marks")
         if n_draw >= self.visual_min_drawings and (has_fig_caption or n_draw >= self.visual_min_drawings * 4):
             reasons.append(f"{n_draw} vector drawings" + (" + figure caption" if has_fig_caption else ""))
         return PageContent(page=pno, text=text, blocks=blocks, tables=tables, images=images,

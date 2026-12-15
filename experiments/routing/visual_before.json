@@ -1,0 +1,146 @@
+[
+  {
+    "page": 1,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 2,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 3,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 4,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 5,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 6,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 7,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 8,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 9,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 10,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 11,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 12,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 13,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 14,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 15,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 16,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 17,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 18,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 19,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 20,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 21,
+    "chart": true,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 22,
+    "chart": false,
+    "raster": false,
+    "detected": false
+  },
+  {
+    "page": 23,
+    "chart": true,
+    "raster": true,
+    "detected": true
+  },
+  {
+    "page": 24,
+    "chart": false,
+    "raster": true,
+    "detected": true
+  }
+]

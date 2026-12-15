@@ -24,10 +24,19 @@ def _calc_box(calc: dict) -> None:
 
 
 def _table_with_chart(md_rows: list, header: list, key: str) -> None:
-    df = pd.DataFrame(md_rows, columns=[h or f"col{i}" for i, h in enumerate(header)][: len(md_rows[0])] if md_rows else header)
+    width=max([len(header),*(len(row) for row in md_rows)])
+    names=[]
+    for i in range(width):
+        name=header[i] if i<len(header) and header[i] else f"Column {i+1}"
+        while name in names:name+="*"
+        names.append(name)
+    df = pd.DataFrame([row+[""]*(width-len(row)) for row in md_rows],columns=names)
+    st.caption(f"{len(df)} rows · {len(names)} columns · scroll to view all cells")
+    # Spreadsheet programs can execute untrusted PDF cells as formulas.
+    st.download_button("Download complete table",df.to_json(orient="split",force_ascii=False,index=False),file_name="table.json",mime="application/json",key=f"download_{key}")
     st.dataframe(df, width="stretch", hide_index=True)
     # optional quick chart for numeric tables (values are the extracted cell values, not estimates)
-    if len(df.columns) >= 2 and len(df) >= 2:
+    if len(df.columns) >= 2 and len(df) >= 2 and "Source" not in df.columns:
         num = df.iloc[:, 1:].map(lambda c: parse_number(str(c)))
         numeric_cols = [c for c in num.columns if num[c].notna().mean() > 0.7]
         if numeric_cols and st.toggle("Plot numeric columns", key=f"plot_{key}"):
@@ -44,7 +53,8 @@ def render_answer(msg: dict, client, idx: int, show_tech: bool = False) -> None:
         st.markdown(f"<div class='dw-warn'>⚠ {html.escape(w)}</div>", unsafe_allow_html=True)
 
     for t_i, t in enumerate(msg.get("tables") or []):
-        st.markdown(f"**{t.get('filename', '')} · page {t['page']}** "
+        where = f" · page {t['page']}" if t.get("page") else ""
+        st.markdown(f"**{t.get('filename', '')}{where}** "
                     f"{'· ' + t['units'] if t.get('units') else ''}")
         if t.get("caption"):
             st.caption(t["caption"][:200])
@@ -61,7 +71,7 @@ def render_answer(msg: dict, client, idx: int, show_tech: bool = False) -> None:
                     st.markdown(c["table_markdown"])
                 else:
                     st.markdown("> " + c["excerpt"][:700].replace("\n", "\n> "))
-                if c["content_type"] in ("visual", "table") or st.session_state.get("always_preview"):
+                if (len(cits)<=4 and c["content_type"] in ("visual", "table")) or st.session_state.get("always_preview"):
                     try:
                         st.image(client.page_image(c["doc_id"], c["page_start"]), width=360,
                                  caption=f"Original page {c['page_start']}")

@@ -24,6 +24,7 @@ from docwise.citations.verify import (
     supported_subset,
     verify_citations,
 )
+from docwise.citations.summary import supported_summary
 from docwise.config import get_settings
 from docwise.generation.llm import LLMError, LLMProvider, MockLLM, get_llm_or_fallback
 from docwise.generation.prompts import CALC_PLAN, INSUFFICIENT, REWRITE, SYSTEM_QA, SYSTEM_SUMMARY, format_sources, qa_prompt
@@ -32,7 +33,9 @@ from docwise.reasoning.numeric import OPERATIONS, CalculationError, Operand, cal
 from docwise.reranking.cross_encoder import get_reranker
 from docwise.retrieval.context import comparison_excerpts, enrich, merge, quoted_span, reformulate
 from docwise.retrieval.retriever import HybridRetriever
-from docwise.retrieval.structure import extract, wants_table, SECTION, validate_markdown
+from docwise.retrieval.structure import extract, validate_markdown
+from docwise.multimodal.inventory import visual_candidates
+from docwise.pipeline.routing import plan
 from docwise.retrieval.statements import intent, lookup
 from docwise.storage.workspace import Workspace
 from docwise.types import Answer, RetrievedChunk
@@ -65,7 +68,7 @@ class Conversation:
 
 
 class DocWiseEngine:
-    grounding_revision = 6
+    grounding_revision = 7
 
     def __init__(self, workspace: Workspace, llm: Optional[LLMProvider] = None, use_reranker: Optional[bool] = None):
         self.ws = workspace
@@ -202,6 +205,7 @@ class DocWiseEngine:
         return imgs, refs
 
     def _finish(self, ans: Answer, text: str, evidence: list[RetrievedChunk]) -> Answer:
+        cells_ok = None
         if self.llm.is_live and "|" in text:
             cells_ok = validate_markdown(text, evidence, self.ws.docs)
             if cells_ok is False:
@@ -212,7 +216,9 @@ class DocWiseEngine:
         text = bind_formula(text, ans.calculation, evidence)
         rep = verify_citations(text, evidence, ans.calculation)
         strict = (self.llm.is_live or ans.retrieval_debug.get("statement_row")) and ans.task in ("qa","graph")
-        if strict and (rep.invalid_ids or rep.uncited_sentences or
+        # Keep grid headers attached to their validated cells. Prose recovery
+        # splits by sentence and would otherwise destroy table alignment.
+        if strict and cells_ok is not True and (rep.invalid_ids or rep.uncited_sentences or
                        any(row["missing_numbers"] or row["context_conflict"] or (not row["support"] and not row["verified_results"]) for row in rep.sentence_support)):
             subset=supported_subset(text,evidence,ans.calculation)
             if subset and subset.strip()!=text.strip():
@@ -296,7 +302,21 @@ class DocWiseEngine:
                     conversation.add("user", query)
                     conversation.add("assistant", ans.answer)
                 return ans
-            evidence, dbg = self.retrieve(query, doc_ids, content_types=content_types)
+            visual_index=False
+            candidates=[]
+            if task=="graph":
+                candidates,explicit=visual_candidates(self.ws,selected,query)
+                # Requests with no topical restriction use the page index directly.
+                generic=re.fullmatch(
+                    r"(?:please )?(?:explain|describe|analyse|analyze|interpret) "
+                    r"(?:(?:the|all|these|this|main|following) )*(?:graphs?|charts?|figures?|images?|plots?)"
+                    r"(?: (?:and|or) (?:charts?|graphs?))?(?:[:,] .+)?[?.! ]*",query,re.I)
+                visual_index=explicit or bool(generic)
+            if visual_index:
+                evidence=candidates
+                dbg=dict(mode="visual_index",visual_candidates=len(candidates),candidates=[e.debug() for e in candidates])
+            else:
+                evidence, dbg = self.retrieve(query, doc_ids, content_types=content_types)
             parts=[p.strip() for p in re.split(r"(?<=\?)\s+|;\s+",query) if len(p.split())>=3][:4]
             if len(parts)>1 and task=="qa":
                 groups=[]
@@ -311,7 +331,7 @@ class DocWiseEngine:
                 evidence=merge(prioritized,evidence,self.cfg["final_top_k"]+len(parts))
             dbg["query"] = query
             dbg["initial_sufficient"] = self.sufficient(evidence)[0]
-            if not dbg["initial_sufficient"] or (spec and not all(
+            if (not visual_index and not dbg["initial_sufficient"]) or (spec and not all(
                     any(year in e.chunk.text for e in evidence[:2]) for year in spec[1])):
                 retry = reformulate(query)
                 more, details = self.retrieve(retry, doc_ids, content_types=content_types, final_k=self.cfg["final_top_k"]+2)
@@ -325,6 +345,12 @@ class DocWiseEngine:
         ans.retrieval_debug.update(dbg)
         t_ret = time.perf_counter()
         ok, top = self.sufficient(evidence)
+        if task=="graph":
+            if not evidence and not ok and selected:
+                ans.status="insufficient_evidence"
+                ans.answer="No matching indexed figure was found. Specify a page or upload a clearer copy."
+                ans.retrieval_debug["decision"]="no_visual_candidates"
+                return ans
         ans.retrieval_debug["top_rerank_score"] = top
         ans.evidence = evidence
         if spec and not all(any(re.search(rf"\b{y}\b", e.chunk.text) for e in evidence) for y in spec[1]):
@@ -364,16 +390,28 @@ class DocWiseEngine:
             # A live graph citation must resolve to a page actually rendered.
             evidence=[e for e in evidence if any(f"{e.chunk.doc_id}:{p}" in refs for p in range(e.chunk.page_start,e.chunk.page_end+1))]
             ans.evidence=evidence
+            if visual_index and len({(e.chunk.doc_id,e.chunk.page_start) for e in candidates})>len(refs):
+                ans.retrieval_debug["partial"]=True
+                ans.warnings.append("Only the attached pages were analyzed. Use the figure inventory for remaining pages.")
         if task=="graph" and not refs and (self.llm.is_live or not any(e.chunk.content_type=="table" or
                 e.chunk.metadata.get("described") or e.chunk.content_type=="text" for e in evidence)):
             ans.status="insufficient_evidence"
             ans.answer="The chart image could not be read. Please provide a clearer image or a table."
             ans.retrieval_debug["decision"]="extraction_failure"
             return ans
+        visual_note=""
+        if task=="graph":
+            # Bind the supplied image order to the actual source IDs after filtering.
+            labels=[]
+            for idx,ref in enumerate(refs,1):
+                d,pg=ref.rsplit(":",1)
+                source_ids=[f"[S{i}]" for i,e in enumerate(evidence,1) if e.chunk.doc_id==d and e.chunk.page_start<=int(pg)<=e.chunk.page_end]
+                labels.append(f"Image {idx} corresponds to page {pg} and sources {', '.join(source_ids)}.")
+            visual_note="\n"+"\n".join(labels)+" Describe only visible series, units, axes and legends. Omit unreadable values. Do not use a table unless requested."
         try:
             r = self.llm.generate(qa_prompt(query, evidence, calc if calc and calc.get("used") else None,
                                             conversation.render() if conversation and query != question else "", len(imgs)),
-                                  system=SYSTEM_QA, images=imgs)
+                                  system=SYSTEM_QA+visual_note, images=imgs)
         except LLMError:
             ans.retrieval_debug["decision"] = "api_failure"
             ans.status, ans.answer = "error", "The language model request failed."
@@ -483,9 +521,10 @@ class DocWiseEngine:
                     partials.append(f"### {sec[0].chunk.filename} (pp.{sec[0].chunk.page_start}-{sec[-1].chunk.page_end})\n{r.text}")
                     used += sec
                 except LLMError as e:
-                    ans.warnings.append(f"partial summary failed: {e}")
+                    ans.warnings.append("A summary section could not be generated.")
         if not partials:
             ans.status, ans.answer = "error", "Summarisation failed."
+            ans.retrieval_debug["decision"]="api_failure" if ans.warnings else "extraction_failure"
             return ans
         if len(partials) == 1 and kind == "short" and not self.llm.is_live:
             final = partials[0]
@@ -497,7 +536,16 @@ class DocWiseEngine:
                 final = r.text
             except LLMError as e:
                 final = "\n\n".join(partials)
-                ans.warnings.append(f"reduce step failed: {e}")
+                ans.warnings.append("The combined summary failed. Showing verified sections.")
+        if self.llm.is_live:
+            final,used,dropped=supported_summary(final,used)
+            ans.retrieval_debug["unverified_lines"]=dropped
+            if dropped:
+                ans.warnings.append("Unverified summary lines were omitted. Source excerpts are used when no generated line passes.")
+            if not used:
+                ans.status="insufficient_evidence"
+                ans.retrieval_debug["decision"]="summary_verification_failure"
+                final="No summary claims could be verified."
         ans.answer = final
         ans.evidence = used
         ans.citations = build_citations(used, [f"S{i}" for i in range(1, len(used) + 1)], excerpt_chars=300)
@@ -559,6 +607,13 @@ class DocWiseEngine:
     def analyse_graph(self, question: str, doc_ids: Optional[set[str]] = None,
                       conversation: Optional[Conversation] = None) -> Answer:
         ans = self.ask(question, doc_ids, conversation, task="graph", content_types={"visual"})
+        if not ans.retrieval_debug.get("page_images_sent") and not self.llm.is_live:
+            ans.retrieval_debug["visual_processing"]="unavailable"
+            if re.search(r"trend|explain|estimate|values?|compare|axis|legend",question,re.I):
+                ans.status="insufficient_evidence"
+                ans.answer="Visual analysis is unavailable. Use the figure inventory to locate the relevant pages."
+                ans.retrieval_debug["decision"]="visual_unavailable"
+                ans.citations=[]
         if not ans.retrieval_debug.get("page_images_sent") and ans.status == "answered":
             ans.warnings.append("no chart page image could be attached; answer is based on extracted text/visual descriptions")
         return ans
@@ -578,18 +633,7 @@ class DocWiseEngine:
 
     # ------------------------------------------------------------------ routing
     def route(self, message: str) -> str:
-        m = message.lower()
-        if SECTION.match(message) or (wants_table(message) and not re.fullmatch(r"(?:show|list|extract) (?:all )?tables?[.?!]?",m)):
-            return "qa"
-        if re.search(r"\b(summar(y|ise|ize)|key (points|findings)|overview|tl;?dr)\b", m):
-            return "summarize"
-        if re.search(r"\b(compare|comparison|difference between|differences|versus|vs\.?)\b", m) and len(self.ws.indexed_doc_ids()) > 1:
-            return "compare"
-        if re.search(r"\b(chart|graph|plot|figure|diagram|visual|trend line|bar|pie)\b", m):
-            return "graph"
-        if re.search(r"\b(extract|show|list)\b.*\btables?\b", m):
-            return "tables"
-        return "qa"
+        return plan(message,len(self.ws.indexed_doc_ids())).task
 
     def summary_kind(self, message: str) -> tuple[str, str]:
         m = message.lower()

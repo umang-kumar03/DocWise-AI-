@@ -6,7 +6,7 @@ transformers>=4.44
 huggingface-hub>=0.24
 faiss-cpu>=1.8
 rank-bm25==0.2.2
-# Grid header and caption recovery are validated against this parser version.
+# Grid header, caption and vector detection checks use this exact parser version.
 pymupdf==1.26.7
 numpy>=1.26
 pandas>=2.2
