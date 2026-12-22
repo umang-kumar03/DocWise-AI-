@@ -185,3 +185,21 @@ def test_different_equal_statements_need_scope():
     ws = SimpleNamespace(docs={"d": SimpleNamespace(filename="ambiguous.pdf", pages=pages)})
     a = extract(ws, {"d"}, "Show the complete statement of financial position")
     assert a.retrieval_debug["decision"] == "ambiguous_table" and not a.citations
+
+
+def test_late_figure_keeps_legend_numbers_without_accepting_invented_labels():
+    from types import SimpleNamespace
+
+    from docwise.citations.verify import verify_citations
+    from docwise.multimodal.inventory import visual_candidates
+
+    page = SimpleNamespace(
+        page=1, is_visual=True, visual_description="",
+        text="Introduction " * 220 + "\n12-layer and 37-layer networks\nFigure 8. Training error\n"
+        + "Discussion " * 200,
+    )
+    ws = SimpleNamespace(docs={"d": SimpleNamespace(filename="paper.pdf", pages=[page])})
+    evidence, _ = visual_candidates(ws, ["d"], "Explain Figure 8")
+    for layers, missing in [(12, False), (37, False), (93, True)]:
+        answer = f"Training error for the {layers}-layer network is shown [S1]."
+        assert bool(verify_citations(answer, evidence).sentence_support[0]["missing_numbers"]) == missing

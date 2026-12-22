@@ -100,7 +100,16 @@ def visual_candidates(ws, selected, query):
                 if not label or label[1].lower() not in requested:
                     continue
                 matched.add(label[1].lower())
-            text = "\n".join([caption, p.visual_description or "", p.text[:1900]])
+            # Keep the legend and wrapped caption in the verification window.
+            anchor = p.text.find(caption) if caption else 0
+            start = max(0, min(anchor - 950, len(p.text) - 1900))
+            end = start + 1900
+            if start and not p.text[start - 1].isspace():
+                start += len(re.match(r"\S*", p.text[start:])[0])
+            context = p.text[start:end]
+            if end < len(p.text) and not p.text[end].isspace():
+                context = re.sub(r"\S+$", "", context)
+            text = "\n".join([caption, p.visual_description or "", context])
             c = Chunk(f"{d}:image:{p.page}", d, doc.filename, text, p.page, p.page, "visual", image_ref=f"page:{p.page}")
             result.append(RetrievedChunk(c, 1, len(result) + 1))
     if requested - matched or pages - {str(e.chunk.page_start) for e in result}:
